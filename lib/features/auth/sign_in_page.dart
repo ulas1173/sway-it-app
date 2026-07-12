@@ -13,14 +13,14 @@ class SignInPage extends ConsumerStatefulWidget {
 
 class _SignInPageState extends ConsumerState<SignInPage> {
   final _formKey = GlobalKey<FormState>();
-  final _emailController = TextEditingController();
+  final _identifierController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _isLoading = false;
   String? _errorMessage;
 
   @override
   void dispose() {
-    _emailController.dispose();
+    _identifierController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
@@ -35,11 +35,13 @@ class _SignInPageState extends ConsumerState<SignInPage> {
 
     try {
       await ref.read(authRepositoryProvider).signIn(
-            email: _emailController.text.trim(),
+            identifier: _identifierController.text.trim(),
             password: _passwordController.text,
           );
     } catch (e) {
-      setState(() => _errorMessage = 'Giriş başarısız: $e');
+      // Kasitli olarak genel bir mesaj: kullanici adi bulunamadi mi, sifre mi
+      // yanlis - ayrimini disariya sizdirmiyoruz (enumeration onlemi).
+      setState(() => _errorMessage = 'E-posta/kullanıcı adı veya şifre hatalı.');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -65,11 +67,10 @@ class _SignInPageState extends ConsumerState<SignInPage> {
               ),
               const SizedBox(height: 48),
               TextFormField(
-                controller: _emailController,
-                decoration: const InputDecoration(labelText: 'E-posta'),
-                keyboardType: TextInputType.emailAddress,
+                controller: _identifierController,
+                decoration: const InputDecoration(labelText: 'E-posta veya kullanıcı adı'),
                 validator: (v) =>
-                    (v == null || !v.contains('@')) ? 'Geçerli bir e-posta girin' : null,
+                    (v == null || v.trim().isEmpty) ? 'Bu alan gerekli' : null,
               ),
               const SizedBox(height: 16),
               TextFormField(
