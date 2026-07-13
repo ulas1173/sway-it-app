@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/polls/favorite_repository.dart';
 import '../../core/polls/swipe_feed_provider.dart';
 import '../../core/polls/vote_repository.dart';
+import '../../core/theme/app_widgets.dart';
 import '../../models/poll.dart';
 
 class SwipeFeedPage extends ConsumerWidget {
@@ -14,7 +15,7 @@ class SwipeFeedPage extends ConsumerWidget {
     final feedAsync = ref.watch(swipeFeedProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Keşfet')),
+      appBar: AppBar(title: const Text('Sway')),
       body: SafeArea(
         child: feedAsync.when(
           data: (polls) {
@@ -262,23 +263,18 @@ class _PollCard extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           poll.pollType == 'ab' ? _buildAbImages() : _buildSingleImage(),
+          if (poll.pollType == 'ab')
+            const Center(child: VsBadge()),
           Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: Container(
-              padding: const EdgeInsets.all(16),
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Colors.transparent, Colors.black87],
-                ),
-              ),
+            left: 12,
+            right: 12,
+            bottom: 12,
+            child: GlassCard(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: Text(
                 poll.question,
                 style: const TextStyle(
-                    color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                    color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold),
               ),
             ),
           ),

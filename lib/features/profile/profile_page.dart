@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/auth/auth_providers.dart';
 import '../../core/profile/profile_providers.dart';
 import '../../core/profile/profile_repository.dart';
 import '../../core/supabase/supabase_service.dart';
 import '../../models/poll.dart';
+import '../preferences/category_preferences_page.dart';
 
 class ProfilePage extends ConsumerWidget {
   const ProfilePage({super.key, this.userId});
@@ -15,6 +17,7 @@ class ProfilePage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final targetUserId = userId ?? supabase.auth.currentUser!.id;
+    final isOwnProfile = userId == null;
     final usernameAsync = ref.watch(usernameProvider(targetUserId));
     final hasCreatedAsync = ref.watch(hasCreatedPollProvider(targetUserId));
 
@@ -25,6 +28,22 @@ class ProfilePage extends ConsumerWidget {
           loading: () => const Text('Profil'),
           error: (_, __) => const Text('Profil'),
         ),
+        actions: isOwnProfile
+            ? [
+                IconButton(
+                  icon: const Icon(Icons.tune),
+                  tooltip: 'İlgi alanların',
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const CategoryPreferencesPage()),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.logout),
+                  tooltip: 'Çıkış yap',
+                  onPressed: () => ref.read(authRepositoryProvider).signOut(),
+                ),
+              ]
+            : null,
       ),
       body: hasCreatedAsync.when(
         data: (hasCreated) {

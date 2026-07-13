@@ -6,6 +6,7 @@ import '../../core/polls/home_feed_provider.dart';
 import '../../core/polls/vote_repository.dart';
 import '../../core/profile/profile_providers.dart';
 import '../../core/supabase/supabase_service.dart';
+import '../../core/theme/app_widgets.dart';
 import '../../models/poll.dart';
 
 class HomeFeedPage extends ConsumerWidget {
@@ -203,20 +204,26 @@ class _PollDetailSheetState extends ConsumerState<_PollDetailSheet> {
             const SizedBox(height: 16),
             SizedBox(
               height: 200,
-              child: Row(
-                children: votableOptions
-                    .map((o) => Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child: o.imageUrl != null
-                                  ? Image.network(o.imageUrl!, fit: BoxFit.cover)
-                                  : Container(color: Colors.grey.shade300),
-                            ),
-                          ),
-                        ))
-                    .toList(),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Row(
+                    children: votableOptions
+                        .map((o) => Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 4),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: o.imageUrl != null
+                                      ? Image.network(o.imageUrl!, fit: BoxFit.cover)
+                                      : Container(color: Colors.grey.shade300),
+                                ),
+                              ),
+                            ))
+                        .toList(),
+                  ),
+                  if (poll.pollType == 'ab') const VsBadge(),
+                ],
               ),
             ),
             const SizedBox(height: 12),
