@@ -42,6 +42,9 @@ dependencies:
   # ekranlar arasında paylaşmak için.
   flutter_riverpod: ^2.6.1
 
+  # Anket olusturma ekraninda galeriden gorsel secmek icin.
+  image_picker: ^1.1.2
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

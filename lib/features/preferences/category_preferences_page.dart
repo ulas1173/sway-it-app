@@ -1,0 +1,122 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/categories/category_preference_repository.dart';
+import '../../core/categories/category_providers.dart';
+import '../../core/supabase/supabase_service.dart';
+import '../../models/category.dart';
+
+class CategoryPreferencesPage extends ConsumerStatefulWidget {
+  const CategoryPreferencesPage({super.key});
+
+  @override
+  ConsumerState<CategoryPreferencesPage> createState() => _CategoryPreferencesPageState();
+}
+
+class _CategoryPreferencesPageState extends ConsumerState<CategoryPreferencesPage> {
+  Set<String> _selected = {};
+  bool _loaded = false;
+  bool _isSaving = false;
+
+  late final String _userId = supabase.auth.currentUser!.id;
+
+  @override
+  Widget build(BuildContext context) {
+    final categoriesAsync = ref.watch(categoriesProvider);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('İlgi Alanların')),
+      body: categoriesAsync.when(
+        data: (categories) {
+          if (!_loaded) {
+            return FutureBuilder<Set<String>>(
+              future: ref.read(categoryPreferenceRepositoryProvider).getPreferences(_userId),
+              builder: (context, snapshot) {
+                if (!snapshot.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                _selected = Set.of(snapshot.data!);
+                _loaded = true;
+                return _buildBody(categories);
+              },
+            );
+          }
+          return _buildBody(categories);
+        },
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => Center(child: Text('Kategoriler yüklenemedi: $e')),
+      ),
+    );
+  }
+
+  Widget _buildBody(List<AppCategory> categories) {
+    return Column(
+      children: [
+        const Padding(
+          padding: EdgeInsets.all(16),
+          child: Text(
+            'Swipe akışında öncelikle görmek istediğin kategorileri seç. '
+            'Hiçbirini seçmezsen tüm kategoriler eşit sırayla gösterilir.',
+          ),
+        ),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: categories.map((category) {
+                final isSelected = _selected.contains(category.id);
+                return FilterChip(
+                  label: Text(category.name),
+                  selected: isSelected,
+                  onSelected: (selected) => setState(() {
+                    if (selected) {
+                      _selected.add(category.id);
+                    } else {
+                      _selected.remove(category.id);
+                    }
+                  }),
+                );
+              }).toList(),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: _isSaving ? null : _handleSave,
+              child: _isSaving
+                  ? const SizedBox(
+                      height: 20,
+                      width: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Kaydet'),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _handleSave() async {
+    setState(() => _isSaving = true);
+    try {
+      await ref.read(categoryPreferenceRepositoryProvider).setPreferences(_userId, _selected);
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Tercihler kaydedildi')));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Kaydedilemedi: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+}
