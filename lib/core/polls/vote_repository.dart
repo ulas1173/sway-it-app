@@ -15,6 +15,21 @@ class VoteRepository {
       'option_id': optionId,
     });
   }
+
+  /// Kullanicinin bu ankete daha once verdigi oyun option_id'sini dondurur,
+  /// hic oy vermediyse null doner.
+  Future<String?> getMyVote(String pollId) async {
+    final userId = supabase.auth.currentUser?.id;
+    if (userId == null) return null;
+
+    final row = await supabase
+        .from('votes')
+        .select('option_id')
+        .eq('poll_id', pollId)
+        .eq('voter_id', userId)
+        .maybeSingle();
+    return row?['option_id'] as String?;
+  }
 }
 
 final voteRepositoryProvider = Provider<VoteRepository>((ref) => VoteRepository());

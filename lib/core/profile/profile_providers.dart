@@ -28,6 +28,6 @@ final voteHistoryProvider =
 });
 
 final pollResultsProvider =
-    FutureProvider.family<Map<String, Map<String, dynamic>>, String>((ref, pollId) {
+    FutureProvider.autoDispose.family<Map<String, Map<String, dynamic>>, String>((ref, pollId) {
   return ref.watch(profileRepositoryProvider).getPollResults(pollId);
 });

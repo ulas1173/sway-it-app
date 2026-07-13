@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/categories/category_providers.dart';
 import '../../core/polls/home_feed_provider.dart';
+import '../../core/polls/vote_repository.dart';
 import '../../core/profile/profile_providers.dart';
+import '../../core/supabase/supabase_service.dart';
 import '../../models/poll.dart';
 
 class HomeFeedPage extends ConsumerWidget {
@@ -126,17 +128,68 @@ class _GridPollCard extends StatelessWidget {
   }
 }
 
-/// Grid'de bir ankete dokununca acilan detay: gorsel(ler), soru ve anlik
-/// yuzdeler (get_poll_results uzerinden). Salt gozatma amacli - buradan oy
-/// verilmez, oy vermek icin swipe (Kesfet/Sway) ekrani kullanilir.
-class _PollDetailSheet extends ConsumerWidget {
+/// Grid'de bir ankete dokununca acilan detay: gorsel(ler), soru, anlik
+/// yuzdeler VE (uygunsa) oy verme butonlari. Kendi anketine, zaten oy
+/// verdigin bir ankete ya da sonuclanmis bir ankete oy veremezsin - bu
+/// durumlarda sadece sonuclar gosterilir.
+class _PollDetailSheet extends ConsumerStatefulWidget {
   const _PollDetailSheet({required this.poll});
 
   final Poll poll;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_PollDetailSheet> createState() => _PollDetailSheetState();
+}
+
+class _PollDetailSheetState extends ConsumerState<_PollDetailSheet> {
+  bool _isLoadingVoteStatus = true;
+  bool _isSubmittingVote = false;
+  String? _myVoteOptionId;
+
+  bool get _isOwnPoll => widget.poll.authorId == supabase.auth.currentUser?.id;
+  bool get _canVote =>
+      !_isOwnPoll && !widget.poll.isConcluded && _myVoteOptionId == null;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadVoteStatus();
+  }
+
+  Future<void> _loadVoteStatus() async {
+    final myVote = await ref.read(voteRepositoryProvider).getMyVote(widget.poll.id);
+    if (mounted) {
+      setState(() {
+        _myVoteOptionId = myVote;
+        _isLoadingVoteStatus = false;
+      });
+    }
+  }
+
+  Future<void> _handleVote(String optionId) async {
+    setState(() => _isSubmittingVote = true);
+    try {
+      await ref.read(voteRepositoryProvider).castVote(pollId: widget.poll.id, optionId: optionId);
+      // Yuzdelerin taze cekilmesi icin onbellegi temizle - aksi halde eski
+      // (oy oncesi) yuzdeler gorunmeye devam eder.
+      ref.invalidate(pollResultsProvider(widget.poll.id));
+      if (mounted) setState(() => _myVoteOptionId = optionId);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Oy kaydedilemedi: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmittingVote = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final poll = widget.poll;
     final resultsAsync = ref.watch(pollResultsProvider(poll.id));
+    final votableOptions =
+        poll.options.where((o) => o.optionKey == 'A' || o.optionKey == 'B' || o.optionKey == 'YES');
 
     return SafeArea(
       child: Padding(
@@ -151,8 +204,7 @@ class _PollDetailSheet extends ConsumerWidget {
             SizedBox(
               height: 200,
               child: Row(
-                children: poll.options
-                    .where((o) => o.optionKey == 'A' || o.optionKey == 'B' || o.optionKey == 'YES')
+                children: votableOptions
                     .map((o) => Expanded(
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -167,6 +219,31 @@ class _PollDetailSheet extends ConsumerWidget {
                     .toList(),
               ),
             ),
+            const SizedBox(height: 12),
+            if (_isLoadingVoteStatus)
+              const Center(child: CircularProgressIndicator())
+            else if (_isOwnPoll)
+              const Text('Bu senin anketin.', style: TextStyle(color: Colors.grey))
+            else if (poll.isConcluded)
+              const Text('Bu anket sonuçlandı.', style: TextStyle(color: Colors.grey))
+            else if (_myVoteOptionId != null)
+              const Text('Bu ankete zaten oy verdin.', style: TextStyle(color: Colors.grey))
+            else
+              Row(
+                children: poll.options
+                    .where((o) =>
+                        o.optionKey == 'A' || o.optionKey == 'B' || o.optionKey == 'YES' || o.optionKey == 'NO')
+                    .map((o) => Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: FilledButton(
+                              onPressed: _isSubmittingVote ? null : () => _handleVote(o.id),
+                              child: Text(_optionButtonLabel(o)),
+                            ),
+                          ),
+                        ))
+                    .toList(),
+              ),
             const SizedBox(height: 16),
             resultsAsync.when(
               data: (results) => Column(
@@ -197,5 +274,12 @@ class _PollDetailSheet extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  String _optionButtonLabel(PollOption option) {
+    if (option.label != null && option.label!.isNotEmpty) return option.label!;
+    if (option.optionKey == 'YES') return 'Evet';
+    if (option.optionKey == 'NO') return 'Hayır';
+    return option.optionKey; // 'A' | 'B'
   }
 }
