@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/auth/auth_providers.dart';
 import 'core/supabase/supabase_service.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/theme_mode_provider.dart';
 import 'features/auth/sign_in_page.dart';
 import 'features/home/home_page.dart';
 
@@ -15,20 +16,22 @@ Future<void> main() async {
   // Çalıştırma talimatları için README.md > "Supabase Yapılandırması".
   await SupabaseService.initialize();
 
-  runApp(const ProviderScope(child: SwayUpApp()));
+  runApp(const ProviderScope(child: SwayItApp()));
 }
 
-class SwayUpApp extends StatelessWidget {
-  const SwayUpApp({super.key});
+class SwayItApp extends ConsumerWidget {
+  const SwayItApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final themeMode = ref.watch(themeModeProvider);
+
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'SwayUp',
+      title: 'SwayIt',
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
-      themeMode: ThemeMode.system,
+      themeMode: themeMode,
       home: const AuthGate(),
     );
   }

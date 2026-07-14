@@ -45,6 +45,9 @@ dependencies:
   # Anket olusturma ekraninda galeriden gorsel secmek icin.
   image_picker: ^1.1.2
 
+  # Marka kimligi icin ozel font cifti (Baloo 2 + Inter).
+  google_fonts: ^6.2.1
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

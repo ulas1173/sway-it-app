@@ -52,11 +52,19 @@ class _CategoryPreferencesPageState extends ConsumerState<CategoryPreferencesPag
   Widget _buildBody(List<AppCategory> categories) {
     return Column(
       children: [
-        const Padding(
-          padding: EdgeInsets.all(16),
-          child: Text(
-            'Swipe akışında öncelikle görmek istediğin kategorileri seç. '
-            'Hiçbirini seçmezsen tüm kategoriler eşit sırayla gösterilir.',
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: Row(
+            children: [
+              Icon(Icons.tune, color: Theme.of(context).colorScheme.primary),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Swipe akışında öncelikle görmek istediğin kategorileri seç. '
+                  'Hiçbirini seçmezsen tüm kategoriler eşit sırayla gösterilir.',
+                ),
+              ),
+            ],
           ),
         ),
         Expanded(

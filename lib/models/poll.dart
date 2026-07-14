@@ -28,6 +28,8 @@ class Poll {
   final bool isAnonymous;
   final DateTime closesAt;
   final DateTime? closedAt;
+  final DateTime createdAt;
+  final String? authorUsername;
   final List<PollOption> options;
 
   const Poll({
@@ -39,11 +41,17 @@ class Poll {
     required this.isAnonymous,
     required this.closesAt,
     required this.closedAt,
+    required this.createdAt,
     required this.options,
+    this.authorUsername,
   });
 
   /// Anket sonuclanmis mi? (suresi dolmus VEYA sahibi erken kapatmis)
   bool get isConcluded => closedAt != null || DateTime.now().isAfter(closesAt);
+
+  /// Kartta gosterilecek yazar adi: anonimse ya da bilinmiyorsa "Biri".
+  String get displayAuthorName =>
+      isAnonymous ? 'Anonim' : (authorUsername ?? 'Biri');
 
   PollOption? get optionA => _byKey('A');
   PollOption? get optionB => _byKey('B');
@@ -53,7 +61,12 @@ class Poll {
   PollOption? _byKey(String key) =>
       options.where((o) => o.optionKey == key).cast<PollOption?>().firstOrNull;
 
-  factory Poll.fromJson(Map<String, dynamic> json, List<PollOption> options) => Poll(
+  factory Poll.fromJson(
+    Map<String, dynamic> json,
+    List<PollOption> options, {
+    String? authorUsername,
+  }) =>
+      Poll(
         id: json['id'] as String,
         authorId: json['author_id'] as String,
         pollType: json['poll_type'] as String,
@@ -62,8 +75,19 @@ class Poll {
         isAnonymous: json['is_anonymous'] as bool,
         closesAt: DateTime.parse(json['closes_at'] as String),
         closedAt: json['closed_at'] == null ? null : DateTime.parse(json['closed_at'] as String),
+        createdAt: DateTime.parse(json['created_at'] as String),
+        authorUsername: authorUsername,
         options: options,
       );
+}
+
+/// "2dk", "3sa", "1g" gibi kisa goreli zaman metni uretir.
+String formatRelativeTime(DateTime dateTime) {
+  final diff = DateTime.now().difference(dateTime);
+  if (diff.inMinutes < 1) return 'şimdi';
+  if (diff.inMinutes < 60) return '${diff.inMinutes}dk';
+  if (diff.inHours < 24) return '${diff.inHours}sa';
+  return '${diff.inDays}g';
 }
 
 extension FirstOrNullX<T> on Iterable<T> {

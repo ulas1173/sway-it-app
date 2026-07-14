@@ -5,11 +5,6 @@ import 'profile_repository.dart';
 
 final profileRepositoryProvider = Provider<ProfileRepository>((ref) => ProfileRepository());
 
-final hasCreatedPollProvider =
-    FutureProvider.family<bool, String>((ref, userId) {
-  return ref.watch(profileRepositoryProvider).hasCreatedPoll(userId);
-});
-
 final usernameProvider = FutureProvider.family<String, String>((ref, userId) {
   return ref.watch(profileRepositoryProvider).getUsername(userId);
 });

@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 
-/// SwayUp'ın görsel kimliği: Aydınlık Mod = canlı/modern (Mercan, Gök Mavisi,
+/// SwayIt'in görsel kimliği: Aydınlık Mod = canlı/modern (Mercan, Gök Mavisi,
 /// Kehribar, Karmin, Zümrüt Yeşili). Koyu Mod = Slate 900 arka plan üzerinde
 /// neon vurgular (Neon Fuşya, Neon Camgöbeği, Neon Sarı).
 ///
-/// Bu dosya sadece renk/tema temelini kurar (Faz 5'in ilk adımı). Material 3
-/// bileşenleri (Card, Button, AppBar vb.) bu renkleri otomatik kullanacağı
-/// icin, tema degisikligi tek basina uygulamanin genelinde gorsel bir sicrama
-/// yaratir. Kart/glassmorphism gibi ozel bilesen tasarimlari sonraki adimda.
+/// Tipografi: başlıklarda "Baloo 2" (yuvarlak, samimi, karakterli - genç/
+/// sosyal bir karar-verme uygulamasına uygun), gövde metninde "Inter"
+/// (temiz, okunaklı). Varsayılan Roboto yerine bu ikili, markanın kendine
+/// özgü bir kimlik hissi vermesini sağlıyor.
 class AppTheme {
   AppTheme._();
 
@@ -24,6 +25,19 @@ class AppTheme {
   static const neonCyan = Color(0xFF22F2E5);
   static const neonYellow = Color(0xFFF6FF3D);
 
+  static TextTheme _brandedTextTheme(Brightness brightness) {
+    final baseColor = brightness == Brightness.dark ? Colors.white : slate900;
+    final base = brightness == Brightness.dark ? ThemeData.dark().textTheme : ThemeData.light().textTheme;
+
+    return GoogleFonts.interTextTheme(base).copyWith(
+      displayLarge: GoogleFonts.baloo2(fontWeight: FontWeight.w800, color: baseColor),
+      displayMedium: GoogleFonts.baloo2(fontWeight: FontWeight.w800, color: baseColor),
+      headlineLarge: GoogleFonts.baloo2(fontWeight: FontWeight.w700, color: baseColor),
+      headlineMedium: GoogleFonts.baloo2(fontWeight: FontWeight.w700, color: baseColor),
+      titleLarge: GoogleFonts.baloo2(fontWeight: FontWeight.w600, color: baseColor),
+    );
+  }
+
   static ThemeData get light {
     final colorScheme = ColorScheme.fromSeed(
       seedColor: coral,
@@ -39,7 +53,33 @@ class AppTheme {
       brightness: Brightness.light,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: const Color(0xFFFAFAFA),
-      appBarTheme: const AppBarTheme(centerTitle: true, elevation: 0),
+      textTheme: _brandedTextTheme(Brightness.light),
+      appBarTheme: AppBarTheme(
+        centerTitle: true,
+        elevation: 0,
+        titleTextStyle: GoogleFonts.baloo2(
+            fontWeight: FontWeight.w700, fontSize: 20, color: slate900),
+      ),
+      cardTheme: CardThemeData(
+        elevation: 3,
+        shadowColor: coral.withValues(alpha: 0.25),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+          textStyle: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        indicatorColor: coral.withValues(alpha: 0.2),
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+      ),
+      chipTheme: ChipThemeData(
+        selectedColor: coral.withValues(alpha: 0.2),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      ),
     );
   }
 
@@ -58,7 +98,36 @@ class AppTheme {
       brightness: Brightness.dark,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: slate900,
-      appBarTheme: const AppBarTheme(centerTitle: true, elevation: 0, backgroundColor: slate900),
+      textTheme: _brandedTextTheme(Brightness.dark),
+      appBarTheme: AppBarTheme(
+        centerTitle: true,
+        elevation: 0,
+        backgroundColor: slate900,
+        titleTextStyle: GoogleFonts.baloo2(
+            fontWeight: FontWeight.w700, fontSize: 20, color: Colors.white),
+      ),
+      cardTheme: CardThemeData(
+        elevation: 4,
+        color: const Color(0xFF1E293B), // slate-800
+        shadowColor: neonFuchsia.withValues(alpha: 0.35),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+          textStyle: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: const Color(0xFF1E293B),
+        indicatorColor: neonFuchsia.withValues(alpha: 0.3),
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+      ),
+      chipTheme: ChipThemeData(
+        selectedColor: neonCyan.withValues(alpha: 0.25),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      ),
     );
   }
 }

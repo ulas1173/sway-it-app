@@ -9,11 +9,6 @@ class VoteHistoryEntry {
 }
 
 class ProfileRepository {
-  Future<bool> hasCreatedPoll(String userId) async {
-    final result = await supabase.rpc('has_created_poll', params: {'p_user_id': userId});
-    return result as bool;
-  }
-
   Future<String> getUsername(String userId) async {
     final row =
         await supabase.from('profiles').select('username').eq('id', userId).single();

@@ -180,6 +180,7 @@ class _PollCreatePageState extends ConsumerState<PollCreatePage> {
   }
 
   Widget _buildAbImagePickers() {
+    final scheme = Theme.of(context).colorScheme;
     return Row(
       children: [
         Expanded(
@@ -188,6 +189,7 @@ class _PollCreatePageState extends ConsumerState<PollCreatePage> {
             image: _imageA,
             onTap: () => _pickImage((f) => _imageA = f),
             labelController: _labelAController,
+            accentColor: scheme.primary,
           ),
         ),
         const SizedBox(width: 12),
@@ -197,6 +199,7 @@ class _PollCreatePageState extends ConsumerState<PollCreatePage> {
             image: _imageB,
             onTap: () => _pickImage((f) => _imageB = f),
             labelController: _labelBController,
+            accentColor: scheme.secondary,
           ),
         ),
       ],
@@ -219,38 +222,53 @@ class _ImagePickerTile extends StatelessWidget {
     required this.image,
     required this.onTap,
     this.labelController,
+    this.accentColor,
   });
 
   final String label;
   final XFile? image;
   final VoidCallback onTap;
   final TextEditingController? labelController;
+  final Color? accentColor;
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final borderColor = accentColor ?? scheme.outline;
+
     return Column(
       children: [
         InkWell(
+          borderRadius: BorderRadius.circular(18),
           onTap: onTap,
           child: Container(
-            height: 140,
+            height: 150,
             decoration: BoxDecoration(
-              border: Border.all(color: Theme.of(context).colorScheme.outline),
-              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: borderColor, width: image == null ? 1.5 : 2.5),
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: image != null
+                  ? [
+                      BoxShadow(
+                        color: borderColor.withValues(alpha: 0.3),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      ),
+                    ]
+                  : null,
             ),
             child: image == null
                 ? Center(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const Icon(Icons.add_photo_alternate_outlined, size: 32),
+                        Icon(Icons.add_photo_alternate_outlined, size: 32, color: borderColor),
                         const SizedBox(height: 4),
-                        Text(label, textAlign: TextAlign.center),
+                        Text(label, textAlign: TextAlign.center, style: TextStyle(color: borderColor)),
                       ],
                     ),
                   )
                 : ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(16),
                     child: kIsWeb
                         ? Image.network(image!.path, fit: BoxFit.cover, width: double.infinity)
                         : Image.file(File(image!.path), fit: BoxFit.cover, width: double.infinity),

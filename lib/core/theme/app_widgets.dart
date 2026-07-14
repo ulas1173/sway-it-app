@@ -1,6 +1,9 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../wallet/wallet_providers.dart';
 
 /// A/B karşılaştırma kartlarında iki görsel arasında görünen dairesel "VS" rozeti.
 class VsBadge extends StatelessWidget {
@@ -63,11 +66,55 @@ class GlassCard extends StatelessWidget {
         child: Container(
           padding: padding,
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(opacity),
+            color: Colors.white.withValues(alpha: opacity),
             borderRadius: BorderRadius.circular(borderRadius),
-            border: Border.all(color: Colors.white.withOpacity(0.3)),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
           ),
           child: child,
+        ),
+      ),
+    );
+  }
+}
+
+/// AppBar'larda gösterilen, kullanıcının canlı SwayCoin bakiyesini gösteren
+/// küçük rozet. walletBalanceProvider üzerinden realtime güncellenir.
+class CoinBalanceChip extends ConsumerWidget {
+  const CoinBalanceChip({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final balanceAsync = ref.watch(walletBalanceProvider);
+    final scheme = Theme.of(context).colorScheme;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(colors: [scheme.tertiary, scheme.primary]),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.monetization_on, size: 16, color: Colors.white),
+              const SizedBox(width: 4),
+              balanceAsync.when(
+                data: (value) => Text(
+                  '${value ?? 0}',
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                ),
+                loading: () => const SizedBox(
+                  width: 12,
+                  height: 12,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                ),
+                error: (_, __) => const Icon(Icons.error_outline, size: 14, color: Colors.white),
+              ),
+            ],
+          ),
         ),
       ),
     );

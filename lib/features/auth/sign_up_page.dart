@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/auth/auth_providers.dart';
+import '../../core/theme/app_theme.dart';
 
 class SignUpPage extends ConsumerStatefulWidget {
   const SignUpPage({super.key});
@@ -138,76 +140,184 @@ class _SignUpPageState extends ConsumerState<SignUpPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Hesap Oluştur')),
-      body: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Form(
-          key: _formKey,
-          child: ListView(
-            children: [
-              TextFormField(
-                controller: _usernameController,
-                decoration: const InputDecoration(
-                  labelText: 'Kullanıcı adı',
-                  helperText: 'Sadece harf, rakam, alt çizgi (_) ve nokta (.)',
+      backgroundColor: AppTheme.slate900,
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        title: Text('Hesap Oluştur', style: GoogleFonts.baloo2(color: Colors.white)),
+        backgroundColor: Colors.transparent,
+        foregroundColor: Colors.white,
+        elevation: 0,
+      ),
+      body: Stack(
+        children: [
+          Positioned(top: -70, right: -60, child: _blob(AppTheme.amber, 240)),
+          Positioned(bottom: -90, left: -70, child: _blob(AppTheme.coral, 280)),
+          SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: Form(
+                    key: _formKey,
+                    child: Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1E293B),
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          TextFormField(
+                            controller: _usernameController,
+                            style: const TextStyle(color: Colors.white),
+                            decoration: _fieldDecoration(
+                              'Kullanıcı adı',
+                              icon: Icons.person_outline,
+                              helper: 'Sadece harf, rakam, alt çizgi (_) ve nokta (.)',
+                            ),
+                            validator: (v) {
+                              final value = v?.trim() ?? '';
+                              if (value.length < 3 || value.length > 24) {
+                                return 'Kullanıcı adı 3-24 karakter olmalı';
+                              }
+                              if (!RegExp(r'^[a-zA-Z0-9_.]+$').hasMatch(value)) {
+                                return 'Sadece harf, rakam, _ ve . kullanılabilir';
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 16),
+                          TextFormField(
+                            controller: _emailController,
+                            style: const TextStyle(color: Colors.white),
+                            decoration: _fieldDecoration('E-posta', icon: Icons.alternate_email),
+                            keyboardType: TextInputType.emailAddress,
+                            validator: (v) => (v == null || !v.contains('@'))
+                                ? 'Geçerli bir e-posta girin'
+                                : null,
+                          ),
+                          const SizedBox(height: 16),
+                          TextFormField(
+                            controller: _passwordController,
+                            style: const TextStyle(color: Colors.white),
+                            decoration: _fieldDecoration(
+                              'Şifre',
+                              icon: Icons.lock_outline,
+                              helper:
+                                  '$_passwordRequirementsText\nArt arda 3\'ten fazla ardışık rakam (1234 gibi) içeremez.',
+                              helperMaxLines: 3,
+                            ),
+                            obscureText: true,
+                            validator: (v) => _validatePassword(v),
+                          ),
+                          const SizedBox(height: 16),
+                          TextFormField(
+                            controller: _confirmPasswordController,
+                            style: const TextStyle(color: Colors.white),
+                            decoration: _fieldDecoration('Şifreyi onayla', icon: Icons.lock_reset),
+                            obscureText: true,
+                            validator: (v) =>
+                                (v != _passwordController.text) ? 'Şifreler uyuşmuyor' : null,
+                          ),
+                          const SizedBox(height: 24),
+                          if (_errorMessage != null)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 16),
+                              child: Text(
+                                _errorMessage!,
+                                style: const TextStyle(color: Colors.yellowAccent, fontSize: 13),
+                              ),
+                            ),
+                          SizedBox(
+                            width: double.infinity,
+                            height: 50,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(26),
+                                gradient: const LinearGradient(
+                                  colors: [AppTheme.coral, AppTheme.skyBlue],
+                                ),
+                              ),
+                              child: Material(
+                                color: Colors.transparent,
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(26),
+                                  onTap: _isLoading ? null : _handleSignUp,
+                                  child: Center(
+                                    child: _isLoading
+                                        ? const SizedBox(
+                                            height: 20,
+                                            width: 20,
+                                            child: CircularProgressIndicator(
+                                                strokeWidth: 2, color: Colors.white),
+                                          )
+                                        : Text(
+                                            'Kayıt Ol',
+                                            style: GoogleFonts.inter(
+                                              color: Colors.white,
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 15,
+                                            ),
+                                          ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
-                validator: (v) {
-                  final value = v?.trim() ?? '';
-                  if (value.length < 3 || value.length > 24) {
-                    return 'Kullanıcı adı 3-24 karakter olmalı';
-                  }
-                  if (!RegExp(r'^[a-zA-Z0-9_.]+$').hasMatch(value)) {
-                    return 'Sadece harf, rakam, _ ve . kullanılabilir';
-                  }
-                  return null;
-                },
               ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _emailController,
-                decoration: const InputDecoration(labelText: 'E-posta'),
-                keyboardType: TextInputType.emailAddress,
-                validator: (v) =>
-                    (v == null || !v.contains('@')) ? 'Geçerli bir e-posta girin' : null,
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _passwordController,
-                decoration: const InputDecoration(
-                  labelText: 'Şifre',
-                  helperText: '$_passwordRequirementsText\nArt arda 3\'ten fazla ardışık rakam (1234 gibi) içeremez.',
-                  helperMaxLines: 3,
-                ),
-                obscureText: true,
-                validator: (v) => _validatePassword(v),
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _confirmPasswordController,
-                decoration: const InputDecoration(labelText: 'Şifreyi onayla'),
-                obscureText: true,
-                validator: (v) => (v != _passwordController.text) ? 'Şifreler uyuşmuyor' : null,
-              ),
-              const SizedBox(height: 24),
-              if (_errorMessage != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: Text(_errorMessage!, style: const TextStyle(color: Colors.red)),
-                ),
-              FilledButton(
-                onPressed: _isLoading ? null : _handleSignUp,
-                child: _isLoading
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('Kayıt Ol'),
-              ),
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
+
+  Widget _blob(Color color, double size) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: RadialGradient(
+            colors: [color.withValues(alpha: 0.3), color.withValues(alpha: 0)]),
+      ),
+    );
+  }
+
+  InputDecoration _fieldDecoration(
+    String label, {
+    required IconData icon,
+    String? helper,
+    int? helperMaxLines,
+  }) =>
+      InputDecoration(
+        labelText: label,
+        labelStyle: const TextStyle(color: Colors.white54, fontSize: 13),
+        prefixIcon: Icon(icon, color: Colors.white54, size: 20),
+        helperText: helper,
+        helperMaxLines: helperMaxLines,
+        helperStyle: const TextStyle(color: Colors.white38, fontSize: 11),
+        filled: true,
+        fillColor: Colors.white.withValues(alpha: 0.04),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide.none,
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+        ),
+        focusedBorder: const OutlineInputBorder(
+          borderRadius: BorderRadius.all(Radius.circular(14)),
+          borderSide: BorderSide(color: AppTheme.coral, width: 1.5),
+        ),
+      );
 }

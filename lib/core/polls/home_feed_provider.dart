@@ -3,6 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../models/poll.dart';
 import '../supabase/supabase_service.dart';
 
+List<Poll> _parsePollsWithOptions(List rows) {
+  return rows.cast<Map<String, dynamic>>().map((row) {
+    final optionsRaw = (row['poll_options'] as List?) ?? [];
+    final options =
+        optionsRaw.cast<Map<String, dynamic>>().map((o) => PollOption.fromJson(o)).toList();
+    return Poll.fromJson(row, options);
+  }).toList();
+}
+
 /// Anasayfa kesif grid'i icin: verilen kategoriye (null ise "Tumu") ait
 /// anketleri en yeniden eskiye siralar. Swipe feed'in aksine burada rastgele
 /// siralama veya "kendi anketini/oyladigini gizleme" kurali yok - bu tamamen
@@ -21,10 +30,25 @@ final homeFeedProvider = FutureProvider.family<List<Poll>, String?>((ref, catego
           .order('created_at', ascending: false)
           .limit(50);
 
-  return (rows as List).cast<Map<String, dynamic>>().map((row) {
-    final optionsRaw = (row['poll_options'] as List?) ?? [];
-    final options =
-        optionsRaw.cast<Map<String, dynamic>>().map((o) => PollOption.fromJson(o)).toList();
-    return Poll.fromJson(row, options);
-  }).toList();
+  return _parsePollsWithOptions(rows as List);
+});
+
+/// "Takip Ettiklerim" sekmesi: sadece takip edilen kullanicilarin actigi
+/// anketleri gosterir. Takip edilen kimse yoksa bos liste doner.
+final followingFeedProvider = FutureProvider.autoDispose<List<Poll>>((ref) async {
+  final userId = supabase.auth.currentUser?.id;
+  if (userId == null) return [];
+
+  final followedRows = await supabase.from('follows').select('followed_id').eq('follower_id', userId);
+  final followedIds = (followedRows as List).map((r) => r['followed_id'] as String).toList();
+  if (followedIds.isEmpty) return [];
+
+  final rows = await supabase
+      .from('polls')
+      .select('*, poll_options(*)')
+      .inFilter('author_id', followedIds)
+      .order('created_at', ascending: false)
+      .limit(50);
+
+  return _parsePollsWithOptions(rows as List);
 });

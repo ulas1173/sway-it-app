@@ -16,6 +16,16 @@ class VoteRepository {
     });
   }
 
+  /// Kullanicinin bu ankete verdigi oyu geri alir ("undo"). 0010 migration'i
+  /// ile eklenen DELETE RLS politikasi sayesinde bu islem calisir; ilgili
+  /// trigger de verilen +1 SwayCoin odulunu otomatik olarak geri alir.
+  Future<void> undoVote({required String pollId}) async {
+    final userId = supabase.auth.currentUser?.id;
+    if (userId == null) return;
+
+    await supabase.from('votes').delete().eq('poll_id', pollId).eq('voter_id', userId);
+  }
+
   /// Kullanicinin bu ankete daha once verdigi oyun option_id'sini dondurur,
   /// hic oy vermediyse null doner.
   Future<String?> getMyVote(String pollId) async {
