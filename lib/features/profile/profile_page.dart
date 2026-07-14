@@ -6,6 +6,7 @@ import '../../core/profile/follow_repository.dart';
 import '../../core/profile/profile_providers.dart';
 import '../../core/profile/profile_repository.dart';
 import '../../core/supabase/supabase_service.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/theme/theme_mode_provider.dart';
 import '../../models/poll.dart';
 import '../preferences/category_preferences_page.dart';
@@ -39,6 +40,7 @@ class ProfilePage extends ConsumerWidget {
                     ref.watch(themeModeProvider) == ThemeMode.dark
                         ? Icons.dark_mode
                         : Icons.light_mode,
+                    size: 21,
                   ),
                   tooltip: 'Koyu/Aydınlık mod',
                   onPressed: () {
@@ -48,16 +50,22 @@ class ProfilePage extends ConsumerWidget {
                   },
                 ),
                 IconButton(
-                  icon: const Icon(Icons.tune),
+                  icon: const Icon(Icons.tune, size: 21),
                   tooltip: 'İlgi alanların',
                   onPressed: () => Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const CategoryPreferencesPage()),
                   ),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.logout),
-                  tooltip: 'Çıkış yap',
-                  onPressed: () => ref.read(authRepositoryProvider).signOut(),
+                // Cikis, yanlislikla dokunulmasi riskli oldugu icin diger
+                // ikonlardan gorsel olarak ayristirilsin diye kirmizi ton +
+                // hafif bir sol bosluk kullandik.
+                Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: IconButton(
+                    icon: const Icon(Icons.logout, size: 21, color: AppTheme.carmine),
+                    tooltip: 'Çıkış yap',
+                    onPressed: () => ref.read(authRepositoryProvider).signOut(),
+                  ),
                 ),
               ]
             : null,
@@ -361,10 +369,14 @@ class _PollGridItem extends ConsumerWidget {
               ? Image.network(thumbnailUrl, fit: BoxFit.cover)
               : Container(color: Colors.grey.shade300),
           if (poll.pollType == 'ab')
-            const Positioned(
+            Positioned(
               top: 4,
               right: 4,
-              child: Icon(Icons.compare_arrows, size: 16, color: Colors.white),
+              child: Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(color: Colors.black.withOpacity(0.45), shape: BoxShape.circle),
+                child: const Icon(Icons.compare_arrows, size: 12, color: Colors.white),
+              ),
             ),
           Positioned(
             left: 4,

@@ -22,8 +22,29 @@ class HomeFeedPage extends ConsumerWidget {
         length: categories.length + 1,
         child: Scaffold(
           appBar: AppBar(
-            title: const Text('Keşfet'),
-            actions: const [CoinBalanceChip()],
+            leadingWidth: 96,
+            leading: const Padding(
+              padding: EdgeInsets.only(left: 8),
+              child: CoinBalanceChip(),
+            ),
+            title: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SwayLogo(),
+                const SizedBox(width: 8),
+                Text('Keşfet', style: Theme.of(context).appBarTheme.titleTextStyle),
+              ],
+            ),
+            actions: [
+              Padding(
+                padding: const EdgeInsets.only(right: 14),
+                child: CircleAvatar(
+                  radius: 16,
+                  backgroundColor: Theme.of(context).colorScheme.primary.withOpacity(0.15),
+                  child: Icon(Icons.person, size: 18, color: Theme.of(context).colorScheme.primary),
+                ),
+              ),
+            ],
             bottom: TabBar(
               isScrollable: true,
               tabs: [
@@ -114,10 +135,17 @@ class _GridPollCard extends StatelessWidget {
                 ? Image.network(thumbnailUrl, fit: BoxFit.cover)
                 : Container(color: Colors.grey.shade300),
             if (poll.pollType == 'ab')
-              const Positioned(
+              Positioned(
                 top: 6,
                 right: 6,
-                child: Icon(Icons.compare_arrows, size: 18, color: Colors.white),
+                child: Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withOpacity(0.45),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.compare_arrows, size: 14, color: Colors.white),
+                ),
               ),
             Positioned(
               left: 0,

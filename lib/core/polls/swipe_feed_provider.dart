@@ -33,13 +33,28 @@ Future<Map<String, String>> _fetchUsernames(List<String> authorIds) async {
   };
 }
 
+/// Kullanicinin daha once oy verdigi anketlerin id'leri. Sunucudaki
+/// get_swipe_feed zaten oylananlari haric tutmali; bu, RPC'nin eski bir
+/// surumu calisiyor olsa bile "ayni anket tekrar cikti" hatasini kesin
+/// olarak engelleyen istemci tarafi guvenlik agi.
+Future<Set<String>> fetchMyVotedPollIds() async {
+  final userId = supabase.auth.currentUser?.id;
+  if (userId == null) return {};
+  final rows = await supabase.from('votes').select('poll_id').eq('voter_id', userId);
+  return (rows as List).map((r) => r['poll_id'] as String).toSet();
+}
+
 /// Swipe (Tinder tarzi) besleme: get_swipe_feed() RPC'sinden anket id'lerini
 /// alir, sonra bunlara ait secenekleri (poll_options) tek sorguda ceker.
 /// autoDispose: kullanici bu ekrandan cikinca cache temizlenir, geri
 /// donuldugunde taze bir feed cekilir.
 final swipeFeedProvider = FutureProvider.autoDispose<List<Poll>>((ref) async {
   final pollsRaw = await supabase.rpc('get_swipe_feed', params: {'p_limit': 20});
-  final pollRows = (pollsRaw as List).cast<Map<String, dynamic>>();
+  final votedIds = await fetchMyVotedPollIds();
+  final pollRows = (pollsRaw as List)
+      .cast<Map<String, dynamic>>()
+      .where((p) => !votedIds.contains(p['id'] as String))
+      .toList();
 
   if (pollRows.isEmpty) return [];
 
@@ -62,7 +77,11 @@ Future<List<Poll>> fetchCategoryScopedSwipeFeed({
     'get_swipe_feed',
     params: {'p_limit': 20, 'p_category_id': categoryId},
   );
-  final pollRows = (pollsRaw as List).cast<Map<String, dynamic>>();
+  final votedIds = await fetchMyVotedPollIds();
+  final pollRows = (pollsRaw as List)
+      .cast<Map<String, dynamic>>()
+      .where((p) => !votedIds.contains(p['id'] as String))
+      .toList();
 
   if (pollRows.isEmpty) return [];
 

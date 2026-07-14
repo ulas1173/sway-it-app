@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
 
-import '../following/following_feed_page.dart';
+import '../../core/theme/app_theme.dart';
 import '../home_feed/home_feed_page.dart';
 import '../polls/poll_create_page.dart';
 import '../profile/profile_page.dart';
 import '../swipe/swipe_feed_page.dart';
 
-/// Uygulamanin ana iskeleti: alt gezinme cubugunda Kesfet / Sway / Profil +
-/// ortada anket olusturmak icin "+" (centerDocked FAB) ve onun yaninda
-/// Takip Ettiklerim kisayolu.
+/// Uygulamanin ana iskeleti: Kesfet / Sway / Takip / Profil, hepsi ayni
+/// seviyede birer sekme (IndexedStack) - "Takip" ayri bir sayfa gibi degil,
+/// digerleriyle birebir ayni sekilde aninda gecis yapiyor. Ortada anket
+/// olusturmak icin daima gorunen "+" (centerDocked FAB).
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
@@ -22,6 +23,7 @@ class _HomePageState extends State<HomePage> {
   static const _pages = [
     HomeFeedPage(),
     SwipeFeedPage(),
+    SwipeFeedPage(followingOnly: true),
     ProfilePage(),
   ];
 
@@ -33,26 +35,46 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  void _openFollowing() {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const FollowingFeedPage()),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: IndexedStack(index: _index, children: _pages),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _openCreatePoll,
-        shape: const CircleBorder(),
-        tooltip: 'Sway Ekle',
-        child: const Icon(Icons.add, size: 32),
+      // Not: golge (boxShadow) DecoratedBox'a degil, sadece gradyanli daireye
+      // ozel bir SizedBox icine konuyor ki alt navigasyon cubugunun centigine
+      // tasip "Sway" sekmesiyle birlesen bulanik/pembe bir parlama olusmasin.
+      floatingActionButton: SizedBox(
+        width: 60,
+        height: 60,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            // Prototipteki mercan -> mor gecisli "+" butonu.
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [AppTheme.coral, Color(0xFF8B5CF6)],
+            ),
+            boxShadow: [
+              BoxShadow(color: Colors.black.withOpacity(0.22), blurRadius: 6, offset: const Offset(0, 3)),
+            ],
+          ),
+          child: Material(
+            color: Colors.transparent,
+            shape: const CircleBorder(),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: _openCreatePoll,
+              child: const Icon(Icons.add, size: 30, color: Colors.white),
+            ),
+          ),
+        ),
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       bottomNavigationBar: BottomAppBar(
         shape: const CircularNotchedRectangle(),
-        notchMargin: 8,
+        notchMargin: 10,
+        elevation: 8,
+        color: Colors.white,
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: [
@@ -75,15 +97,15 @@ class _HomePageState extends State<HomePage> {
               icon: Icons.people_outline,
               activeIcon: Icons.people,
               label: 'Takip',
-              isSelected: false,
-              onTap: _openFollowing,
+              isSelected: _index == 2,
+              onTap: () => _select(2),
             ),
             _NavIconButton(
               icon: Icons.person_outline,
               activeIcon: Icons.person,
               label: 'Profil',
-              isSelected: _index == 2,
-              onTap: () => _select(2),
+              isSelected: _index == 3,
+              onTap: () => _select(3),
             ),
           ],
         ),
@@ -109,21 +131,22 @@ class _NavIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = isSelected
-        ? Theme.of(context).colorScheme.primary
-        : Theme.of(context).colorScheme.onSurfaceVariant;
+    final color = isSelected ? AppTheme.coral : Colors.grey.shade400;
 
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(24),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(isSelected ? activeIcon : icon, color: color, size: 22),
-            const SizedBox(height: 1),
-            Text(label, style: TextStyle(fontSize: 10, color: color)),
+            Icon(isSelected ? activeIcon : icon, color: color, size: 23),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: TextStyle(fontSize: 10, color: color, fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500),
+            ),
           ],
         ),
       ),

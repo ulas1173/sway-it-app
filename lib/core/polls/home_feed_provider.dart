@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/poll.dart';
 import '../supabase/supabase_service.dart';
+import 'swipe_feed_provider.dart';
 
 List<Poll> _parsePollsWithOptions(List rows) {
   return rows.cast<Map<String, dynamic>>().map((row) {
@@ -35,6 +36,7 @@ final homeFeedProvider = FutureProvider.family<List<Poll>, String?>((ref, catego
 
 /// "Takip Ettiklerim" sekmesi: sadece takip edilen kullanicilarin actigi
 /// anketleri gosterir. Takip edilen kimse yoksa bos liste doner.
+/// Zaten oylanan anketler swipe destesine tekrar girmesin diye filtrelenir.
 final followingFeedProvider = FutureProvider.autoDispose<List<Poll>>((ref) async {
   final userId = supabase.auth.currentUser?.id;
   if (userId == null) return [];
@@ -50,5 +52,8 @@ final followingFeedProvider = FutureProvider.autoDispose<List<Poll>>((ref) async
       .order('created_at', ascending: false)
       .limit(50);
 
-  return _parsePollsWithOptions(rows as List);
+  final votedIds = await fetchMyVotedPollIds();
+  return _parsePollsWithOptions(rows as List)
+      .where((p) => !votedIds.contains(p.id) && !p.isConcluded)
+      .toList();
 });

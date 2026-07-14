@@ -9,11 +9,18 @@ class VoteRepository {
       throw StateError('Oy vermek icin giris yapilmis olmali');
     }
 
-    await supabase.from('votes').insert({
-      'poll_id': pollId,
-      'voter_id': userId,
-      'option_id': optionId,
-    });
+    // ignoreDuplicates: ayni ankete ikinci kez oy denemesi (ornegin feed'de
+    // yanlislikla tekrar gosterilen bir anket) hata firlatmak yerine sessizce
+    // yok sayilir - boylece UI akisi (geri al butonu vb.) bozulmaz.
+    await supabase.from('votes').upsert(
+      {
+        'poll_id': pollId,
+        'voter_id': userId,
+        'option_id': optionId,
+      },
+      onConflict: 'poll_id,voter_id',
+      ignoreDuplicates: true,
+    );
   }
 
   /// Kullanicinin bu ankete verdigi oyu geri alir ("undo"). 0010 migration'i

@@ -47,3 +47,10 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Yerel Android/Gradle yapilandirmasi ve derleme onbellegi - makineye ozel,
+# repoya girmemeli.
+/android/local.properties
+/android/.gradle/
+/android/.kotlin/
+**/.cxx/
