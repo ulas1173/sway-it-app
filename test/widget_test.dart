@@ -2,7 +2,6 @@
 // baglantisi gerektirdigi icin (main() -> Supabase.initialize), burada
 // Supabase'e bagimli olmayan, saf Dart/Flutter mantigini test ediyoruz.
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:sway_it_app/models/poll.dart';
