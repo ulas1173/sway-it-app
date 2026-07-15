@@ -182,8 +182,20 @@ class _SwipeBody extends ConsumerWidget {
         // henuz sonuclanmamis olsa da bir sonraki ziyarette taze veri gelsin).
         final userId = supabase.auth.currentUser?.id;
         if (userId != null) ref.invalidate(voteHistoryProvider(userId));
+        // KRITIK DUZELTME: pollResultsProvider (oy sayisi/yuzdesi) bu ankete
+        // ozel, autoDispose bir provider - eger bu anket baska bir sekmede
+        // (ornegin Profil > Favorilerim, IndexedStack sayesinde hep canli)
+        // zaten gorunuyorsa, oradaki onbellek gecersiz kilinmadan oy
+        // basariyla kaydedilse bile eski sayi/yuzde gosterilmeye devam eder.
+        ref.invalidate(pollResultsProvider(poll.id));
       },
-      onUndo: (pollId) => ref.read(voteRepositoryProvider).undoVote(pollId: pollId),
+      onUndo: (pollId) async {
+        await ref.read(voteRepositoryProvider).undoVote(pollId: pollId);
+        // Oy geri alindiginda da ayni sekilde sonuc istatistiklerini
+        // gecersiz kil - aksi halde geri alinan oy hala sayima dahilmis
+        // gibi gorunmeye devam edebilir.
+        ref.invalidate(pollResultsProvider(pollId));
+      },
       onToggleFavorite: (pollId, isFavorited) async {
         if (isFavorited) {
           await ref.read(favoriteRepositoryProvider).addFavorite(pollId);
@@ -256,6 +268,15 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
   bool _pendingIsRight = false;
   final Set<String> _favoritedPollIds = {};
 
+  /// Geri al (undo) istegi devam ederken true olur. Bu bayrak olmadan,
+  /// undo'nun ag istegi beklerken kullanici mevcut (henuz geri alinmamis)
+  /// karti kaydirabilir; undo tamamlandiginda `_index` zaten ilerlemis olur
+  /// ve geri getirilen anket YANLIS/beklenmeyen bir konuma yazilir - bu da
+  /// destede bir anketin kaybolmasina ya da tekrar oylanabilir gibi
+  /// gorunmesine yol acabilir. Undo suresince kaydirmayi kilitleyerek bu
+  /// yaris durumunu (race condition) engelliyoruz.
+  bool _isUndoing = false;
+
   /// Bu oturumda oylanan tum kartlarin gecmisi (yigin/stack). Geri Al
   /// butonuna basildiginda en sondan geriye, istenildigi kadar (tum destenin
   /// basina kadar) geri donulebilmesi icin tek bir kayit yerine liste tutulur.
@@ -289,7 +310,7 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
   }
 
   void _flingAway({required bool toRight}) {
-    if (_index >= _polls.length || _isAnimatingPosition) return;
+    if (_index >= _polls.length || _isAnimatingPosition || _isUndoing) return;
     final screenWidth = MediaQuery.of(context).size.width;
     final end = Offset(toRight ? screenWidth * 1.5 : -screenWidth * 1.5, _dragOffset.dy);
     _isFlingingAway = true;
@@ -346,8 +367,15 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
   Future<void> _handleUndo() async {
     // Kart hala hareket ederken (kaydiriliyor/geri geliyor) yeni bir geri al
     // isteminin animasyonu bozmasini onlemek icin bekletiyoruz.
-    if (_isAnimatingPosition || _voteHistory.isEmpty || _index == 0) return;
+    if (_isAnimatingPosition || _isUndoing || _voteHistory.isEmpty || _index == 0) return;
     final entry = _voteHistory.removeLast();
+    // KRITIK DUZELTME: undo'nun ag istegi tamamlanana kadar kaydirmayi
+    // kilitliyoruz (bkz. _isUndoing tanimindaki not) - aksi halde kullanici
+    // bu bekleme sirasinda mevcut karti kaydirabilir, `_index` ilerler ve
+    // undo tamamlaninca `_polls[_index]` yanlis (senkronize olmamis) bir
+    // konuma yazilir; bu da bir anketin destede kaybolmasina ya da tutarsiz
+    // bir oy durumuna yol acabilir.
+    setState(() => _isUndoing = true);
 
     try {
       await widget.onUndo(entry.poll.id);
@@ -360,6 +388,7 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
         _index--;
         _polls[_index] = entry.poll;
         _dragOffset = startOffset;
+        _isUndoing = false;
       });
 
       // Kart, kaydirildigi yonden geri kayarak merkeze donsun.
@@ -372,6 +401,7 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
       // Basarisiz olursa gecmise geri koyup kullanicinin tekrar deneyebilmesini sagla.
       _voteHistory.add(entry);
       if (mounted) {
+        setState(() => _isUndoing = false);
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('Geri alınamadı: $e')));
       }
@@ -440,7 +470,7 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
                 icon: Icons.replay,
                 color: AppTheme.actionUndo,
                 size: 48,
-                onTap: _handleUndo,
+                onTap: _isUndoing ? null : _handleUndo,
               ),
             ),
         ],
@@ -553,7 +583,7 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
             icon: Icons.replay,
             color: AppTheme.actionUndo,
             size: 48,
-            onTap: _voteHistory.isNotEmpty ? _handleUndo : null,
+            onTap: _voteHistory.isNotEmpty && !_isUndoing ? _handleUndo : null,
           ),
           isAb
               ? _LetterButton(letter: 'A', color: AppTheme.actionCoral, onTap: () => _flingAway(toRight: false))
@@ -722,6 +752,12 @@ class _LetterButton extends StatelessWidget {
 /// Anket kartı: beyaz zemin, ust kisimda yazar+zaman, altinda soru, altinda
 /// A/B icin alt alta gorseller (aralarinda VS rozeti) ya da tekli anket icin
 /// tam gorsel. Prototipteki "Twitter tarzi post karti" gorunumune uygun.
+/// Test/seed amacli sistem anketlerinin sahibi olan "Sway" test hesabinin
+/// kullanici adi (bkz. scripts/seed_polls.dart _swayUsername). Bu hesabin
+/// anketlerinde avatar/kullanici adina dokunuldugunda profile GIDILMEZ -
+/// gercek bir kullanici olmadigi icin profil sayfasi anlamsiz olur.
+const _systemPollAuthorUsername = 'sway';
+
 class _PollCard extends StatelessWidget {
   const _PollCard({
     required this.poll,
@@ -734,6 +770,20 @@ class _PollCard extends StatelessWidget {
   final Offset dragOffset;
   final double width;
   final double height;
+
+  /// Avatar/kullanici adina dokununca yazarin profiline gidilebilir mi?
+  /// Anonim anketlerde (yazar zaten gizli) ve test/seed amacli sistem
+  /// anketlerinde ("Sway" test hesabi) bu davranis devre disi birakilir.
+  bool get _canOpenAuthorProfile =>
+      !poll.isAnonymous &&
+      poll.authorUsername != null &&
+      poll.authorUsername!.toLowerCase() != _systemPollAuthorUsername;
+
+  void _openAuthorProfile(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => ProfilePage(userId: poll.authorId)),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -757,7 +807,7 @@ class _PollCard extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildHeader(),
+              _buildHeader(context),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Text(
@@ -785,21 +835,35 @@ class _PollCard extends StatelessWidget {
     );
   }
 
-  Widget _buildHeader() {
+  Widget _buildHeader(BuildContext context) {
+    final canOpenProfile = _canOpenAuthorProfile;
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
       child: Row(
         children: [
-          CircleAvatar(
-            radius: 16,
-            backgroundColor: AppTheme.coral.withOpacity(0.12),
-            child: Icon(Icons.person, size: 17, color: AppTheme.coral),
+          GestureDetector(
+            onTap: canOpenProfile ? () => _openAuthorProfile(context) : null,
+            // Profile gidilebilen (anonim olmayan, gercek kullanici) anketlerde
+            // GERCEK profil fotografi gosterilir (UserAvatar, uygulamanin her
+            // yerinde kullanilan ayni bilesen). Anonim/sistem anketlerinde
+            // kimlik gizliligini bozmamak icin eski jenerik ikon kalir.
+            child: canOpenProfile
+                ? UserAvatar(userId: poll.authorId, radius: 16)
+                : CircleAvatar(
+                    radius: 16,
+                    backgroundColor: AppTheme.coral.withOpacity(0.12),
+                    child: Icon(Icons.person, size: 17, color: AppTheme.coral),
+                  ),
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(
-              poll.displayAuthorName,
-              style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 14, color: AppTheme.slate900),
+            child: GestureDetector(
+              onTap: canOpenProfile ? () => _openAuthorProfile(context) : null,
+              child: Text(
+                poll.displayAuthorName,
+                style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 14, color: AppTheme.slate900),
+              ),
             ),
           ),
           if (poll.isVoted) ...[

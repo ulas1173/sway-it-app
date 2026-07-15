@@ -1,26 +1,47 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../supabase/supabase_service.dart';
 
+/// Postgres'in "unique_violation" hata kodu (bkz. votes tablosundaki
+/// uq_vote_per_poll (poll_id, voter_id) kisitlamasi - 0001_init_schema.sql).
+const _uniqueViolationErrorCode = '23505';
+
 class VoteRepository {
+  /// Bir ankete oy verir. Ayni kullanicinin ayni ankete birden fazla oy
+  /// vermesi HEM istemci HEM veritabani tarafinda engellenir:
+  /// - Veritabani: votes.uq_vote_per_poll unique kisiti (poll_id, voter_id)
+  ///   son savunma hattidir; iki eszamanli istek (ornegin ayni ankete iki
+  ///   farkli cihazdan/istekten ayni anda oy verilmesi) olsa bile ikinci
+  ///   satirin eklenmesine izin vermez.
+  /// - Istemci: upsert + ignoreDuplicates ile normal akiste bu kisitla
+  ///   catismak hata FIRLATMAZ, sessizce yok sayilir (boylece feed'de
+  ///   yanlislikla tekrar gosterilen bir anket icin UI akisi bozulmaz).
+  /// - Ek guvenlik agi: yukaridaki upsert her nedense (ag katmani, ileride
+  ///   supabase-flutter davranis degisikligi vb.) ignoreDuplicates'i
+  ///   atlayip unique_violation hatasi FIRLATIRSA, bunu da burada yakalayip
+  ///   sessizce yutuyoruz - kullaniciya ham Postgres hatasi asla sizmaz ve
+  ///   "zaten oy verilmis" durumu bir hata degil, beklenen bir sonuc olarak
+  ///   ele alinir.
   Future<void> castVote({required String pollId, required String optionId}) async {
     final userId = supabase.auth.currentUser?.id;
     if (userId == null) {
       throw StateError('Oy vermek icin giris yapilmis olmali');
     }
 
-    // ignoreDuplicates: ayni ankete ikinci kez oy denemesi (ornegin feed'de
-    // yanlislikla tekrar gosterilen bir anket) hata firlatmak yerine sessizce
-    // yok sayilir - boylece UI akisi (geri al butonu vb.) bozulmaz.
-    await supabase.from('votes').upsert(
-      {
-        'poll_id': pollId,
-        'voter_id': userId,
-        'option_id': optionId,
-      },
-      onConflict: 'poll_id,voter_id',
-      ignoreDuplicates: true,
-    );
+    try {
+      await supabase.from('votes').upsert(
+        {
+          'poll_id': pollId,
+          'voter_id': userId,
+          'option_id': optionId,
+        },
+        onConflict: 'poll_id,voter_id',
+        ignoreDuplicates: true,
+      );
+    } on PostgrestException catch (e) {
+      if (e.code != _uniqueViolationErrorCode) rethrow;
+    }
   }
 
   /// Kullanicinin bu ankete verdigi oyu geri alir ("undo"). 0010 migration'i
