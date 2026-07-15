@@ -95,7 +95,7 @@ class AppTheme {
         elevation: 0,
         color: Colors.white,
         surfaceTintColor: Colors.transparent,
-        shadowColor: Colors.black.withOpacity(0.06),
+        shadowColor: Colors.black.withValues(alpha: 0.06),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -106,11 +106,11 @@ class AppTheme {
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        indicatorColor: coral.withOpacity(0.2),
+        indicatorColor: coral.withValues(alpha: 0.2),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       ),
       chipTheme: ChipThemeData(
-        selectedColor: coral.withOpacity(0.2),
+        selectedColor: coral.withValues(alpha: 0.2),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       ),
     );
@@ -144,7 +144,7 @@ class AppTheme {
         elevation: 0,
         color: const Color(0xFF1E293B), // slate-800
         surfaceTintColor: Colors.transparent,
-        shadowColor: Colors.black.withOpacity(0.35),
+        shadowColor: Colors.black.withValues(alpha: 0.35),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -156,11 +156,11 @@ class AppTheme {
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: const Color(0xFF1E293B),
-        indicatorColor: neonFuchsia.withOpacity(0.3),
+        indicatorColor: neonFuchsia.withValues(alpha: 0.3),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       ),
       chipTheme: ChipThemeData(
-        selectedColor: neonCyan.withOpacity(0.25),
+        selectedColor: neonCyan.withValues(alpha: 0.25),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       ),
     );

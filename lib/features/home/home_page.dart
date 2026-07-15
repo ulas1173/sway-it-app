@@ -58,7 +58,7 @@ class _HomePageState extends State<HomePage> {
               colors: [AppTheme.coral, Color(0xFF8B5CF6)],
             ),
             boxShadow: [
-              BoxShadow(color: AppTheme.coral.withOpacity(0.32), blurRadius: 25, spreadRadius: 0, offset: const Offset(0, 8)),
+              BoxShadow(color: AppTheme.coral.withValues(alpha: 0.32), blurRadius: 25, spreadRadius: 0, offset: const Offset(0, 8)),
             ],
           ),
           child: Material(
@@ -78,9 +78,9 @@ class _HomePageState extends State<HomePage> {
           filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
           child: Container(
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.72),
+              color: Colors.white.withValues(alpha: 0.72),
               boxShadow: AppTheme.softShadow,
-              border: Border(top: BorderSide(color: Colors.white.withOpacity(0.6), width: 1)),
+              border: Border(top: BorderSide(color: Colors.white.withValues(alpha: 0.6), width: 1)),
             ),
             child: BottomAppBar(
               shape: const CircularNotchedRectangle(),

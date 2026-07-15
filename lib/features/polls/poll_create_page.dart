@@ -196,7 +196,7 @@ class _PollCreatePageState extends ConsumerState<PollCreatePage> {
                   Switch.adaptive(
                     value: _isAnonymous,
                     onChanged: (v) => setState(() => _isAnonymous = v),
-                    activeColor: AppTheme.coral,
+                    activeThumbColor: AppTheme.coral,
                   ),
                 ],
               ),
@@ -417,7 +417,7 @@ class _ImagePickerTile extends StatelessWidget {
                             gradient: LinearGradient(
                               begin: Alignment.topLeft,
                               end: Alignment.bottomRight,
-                              colors: [accent, accent.withOpacity(0.72)],
+                              colors: [accent, accent.withValues(alpha: 0.72)],
                             ),
                           ),
                           alignment: Alignment.center,
@@ -445,7 +445,7 @@ class _ImagePickerTile extends StatelessWidget {
                           right: 8,
                           child: Container(
                             padding: const EdgeInsets.all(6),
-                            decoration: BoxDecoration(color: Colors.black.withOpacity(0.35), shape: BoxShape.circle),
+                            decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.35), shape: BoxShape.circle),
                             child: const Icon(Icons.edit_rounded, size: 14, color: Colors.white),
                           ),
                         ),
@@ -500,7 +500,7 @@ class _GradientSubmitButton extends StatelessWidget {
             : null,
         color: enabled ? null : Colors.grey.shade300,
         boxShadow: enabled
-            ? [BoxShadow(color: AppTheme.coral.withOpacity(0.32), blurRadius: 25, spreadRadius: 0, offset: const Offset(0, 10))]
+            ? [BoxShadow(color: AppTheme.coral.withValues(alpha: 0.32), blurRadius: 25, spreadRadius: 0, offset: const Offset(0, 10))]
             : null,
       ),
       child: Material(

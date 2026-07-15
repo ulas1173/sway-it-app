@@ -103,7 +103,7 @@ Future<List<Poll>> fetchCategoryScopedSwipeFeed({
       : await supabase.from('poll_options').select().inFilter('poll_id', pollIds);
   final usernamesById = await _fetchUsernames(authorIds);
 
-  final polls = _parseSwipeFeedRows(pollRows, optionsRaw as List, usernamesById: usernamesById);
+  final polls = _parseSwipeFeedRows(pollRows, optionsRaw, usernamesById: usernamesById);
 
   if (initialPollId == null) return polls;
 
