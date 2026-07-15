@@ -27,7 +27,7 @@ List<Poll> _parseSwipeFeedRows(
   }).toList();
 }
 
-Future<Map<String, String>> _fetchUsernames(List<String> authorIds) async {
+Future<Map<String, String>> fetchUsernames(List<String> authorIds) async {
   if (authorIds.isEmpty) return {};
   final rows = await supabase.from('profiles').select('id, username').inFilter('id', authorIds);
   return {
@@ -77,7 +77,7 @@ final swipeFeedProvider = FutureProvider.autoDispose<List<Poll>>((ref) async {
   final pollIds = pollRows.map((p) => p['id'] as String).toList();
   final authorIds = pollRows.map((p) => p['author_id'] as String).toSet().toList();
   final optionsRaw = await supabase.from('poll_options').select().inFilter('poll_id', pollIds);
-  final usernamesById = await _fetchUsernames(authorIds);
+  final usernamesById = await fetchUsernames(authorIds);
   // KRITIK DUZELTME: kalp butonunun ekrana ilk geldiginde dogru (dolu/bos)
   // durumda gorunmesi icin, kullanicinin favori id'leri feed ile BIRLIKTE
   // onceden cekilip her Poll'a isaretleniyor - artik sadece yerel/gecici
@@ -114,7 +114,7 @@ Future<List<Poll>> fetchCategoryScopedSwipeFeed({
   final optionsRaw = pollIds.isEmpty
       ? const []
       : await supabase.from('poll_options').select().inFilter('poll_id', pollIds);
-  final usernamesById = await _fetchUsernames(authorIds);
+  final usernamesById = await fetchUsernames(authorIds);
   // KRITIK DUZELTME: favori durumu burada da onceden cekilip isaretlenir -
   // aksi halde Kesfet gridinden acilan bu kategori-modu swipe destesinde
   // kalp butonu her zaman "bos" gorunurdu (bkz. favori Supabase hatasi).
@@ -170,7 +170,7 @@ Future<Poll?> _fetchSinglePollWithVoteState(
 
   final optionsRaw = await supabase.from('poll_options').select().eq('poll_id', pollId);
   final authorId = pollRow['author_id'] as String;
-  final usernamesById = await _fetchUsernames([authorId]);
+  final usernamesById = await fetchUsernames([authorId]);
   final votedOptionId = myVotes[pollId];
 
   return Poll.fromJson(

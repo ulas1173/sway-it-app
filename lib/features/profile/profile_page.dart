@@ -110,15 +110,18 @@ class _ProfileTabs extends ConsumerWidget {
           padding: const EdgeInsets.symmetric(vertical: 16),
           child: Column(
             children: [
-              Container(
-                padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppTheme.surfaceCard(context),
-                  border: Border.all(color: scheme.primary.withValues(alpha: 0.16), width: 1.5),
-                  boxShadow: AppTheme.softShadowSmall,
+              GestureDetector(
+                onTap: () => _openAvatarViewer(context, ref, userId),
+                child: Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: AppTheme.surfaceCard(context),
+                    border: Border.all(color: scheme.primary.withValues(alpha: 0.16), width: 1.5),
+                    boxShadow: AppTheme.softShadowSmall,
+                  ),
+                  child: UserAvatar(userId: userId, radius: 48),
                 ),
-                child: UserAvatar(userId: userId, radius: 36),
               ),
               const SizedBox(height: 12),
               _FollowStatsRow(userId: userId),
@@ -144,18 +147,27 @@ class _ProfileTabs extends ConsumerWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    _StatCounter(label: "Sway'lerim", value: createdCount),
+                    _StatCounter(
+                      label: isOwnProfile ? "Sway'lerim" : "Sway'leri",
+                      value: createdCount,
+                    ),
                     _StatDivider(),
-                    _StatCounter(label: 'Swaylediklerim', value: votedCount),
+                    _StatCounter(
+                      label: isOwnProfile ? 'Swaylediklerim' : 'Swaylediği',
+                      value: votedCount,
+                    ),
                     _StatDivider(),
-                    _StatCounter(label: 'Favorilerim', value: favCount),
+                    _StatCounter(
+                      label: isOwnProfile ? 'Favorilerim' : 'Favorileri',
+                      value: favCount,
+                    ),
                   ],
                 ),
               ),
             ],
           ),
         ),
-        _ProfileTabSelector(controller: tabController),
+        _ProfileTabSelector(controller: tabController, isOwnProfile: isOwnProfile),
         const SizedBox(height: 8),
         Expanded(
           child: TabBarView(
@@ -181,7 +193,46 @@ class _ProfileTabs extends ConsumerWidget {
   }
 }
 
-/// Baskasinin profilinde gorunen Takip Et / Takip Ediliyor butonu.
+/// Instagram'daki gibi: profil fotografina dokununca tam ekran, yakinlastirilabilir
+/// (pinch-to-zoom) bir onizleme acar. Fotograf yoksa (varsayilan ikon
+/// gosteriliyorsa) buyutulecek bir sey olmadigi icin hicbir sey yapmaz.
+void _openAvatarViewer(BuildContext context, WidgetRef ref, String userId) {
+  final avatarUrl = ref.read(profileProvider(userId)).valueOrNull?.avatarUrl;
+  if (avatarUrl == null) return;
+
+  Navigator.of(context).push(
+    PageRouteBuilder(
+      opaque: false,
+      barrierColor: Colors.black,
+      pageBuilder: (context, _, __) => _AvatarViewerPage(imageUrl: avatarUrl),
+    ),
+  );
+}
+
+class _AvatarViewerPage extends StatelessWidget {
+  const _AvatarViewerPage({required this.imageUrl});
+
+  final String imageUrl;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        iconTheme: const IconThemeData(color: Colors.white),
+      ),
+      body: Center(
+        child: InteractiveViewer(
+          minScale: 1,
+          maxScale: 4,
+          child: Image.network(imageUrl, fit: BoxFit.contain),
+        ),
+      ),
+    );
+  }
+}
 class _FollowButton extends ConsumerStatefulWidget {
   const _FollowButton({required this.userId});
 
@@ -377,20 +428,27 @@ class _StatDivider extends StatelessWidget {
 /// TabController ile senkron sekilde kayar. Eski alti cizgili TabBar'in
 /// yerine geciyor.
 class _ProfileTabSelector extends StatefulWidget {
-  const _ProfileTabSelector({required this.controller});
+  const _ProfileTabSelector({required this.controller, required this.isOwnProfile});
 
   final TabController controller;
+  final bool isOwnProfile;
 
   @override
   State<_ProfileTabSelector> createState() => _ProfileTabSelectorState();
 }
 
 class _ProfileTabSelectorState extends State<_ProfileTabSelector> {
-  static const _segments = [
-    (Icons.grid_on_outlined, "Sway'lerim"),
-    (Icons.how_to_vote_outlined, 'Swaylediklerim'),
-    (Icons.bookmark_border, 'Favorilerim'),
-  ];
+  List<(IconData, String)> get _segments => widget.isOwnProfile
+      ? const [
+          (Icons.grid_on_outlined, "Sway'lerim"),
+          (Icons.how_to_vote_outlined, 'Swaylediklerim'),
+          (Icons.bookmark_border, 'Favorilerim'),
+        ]
+      : const [
+          (Icons.grid_on_outlined, "Sway'leri"),
+          (Icons.how_to_vote_outlined, 'Swaylediği'),
+          (Icons.bookmark_border, 'Favorileri'),
+        ];
 
   @override
   void initState() {

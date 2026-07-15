@@ -5,12 +5,21 @@ import '../supabase/supabase_service.dart';
 import 'favorite_repository.dart';
 import 'swipe_feed_provider.dart';
 
-List<Poll> _parsePollsWithOptions(List rows, {Set<String> favoritedIds = const {}}) {
+List<Poll> _parsePollsWithOptions(
+  List rows, {
+  Set<String> favoritedIds = const {},
+  Map<String, String> usernamesById = const {},
+}) {
   return rows.cast<Map<String, dynamic>>().map((row) {
     final optionsRaw = (row['poll_options'] as List?) ?? [];
     final options =
         optionsRaw.cast<Map<String, dynamic>>().map((o) => PollOption.fromJson(o)).toList();
-    return Poll.fromJson(row, options, isFavorited: favoritedIds.contains(row['id']));
+    return Poll.fromJson(
+      row,
+      options,
+      isFavorited: favoritedIds.contains(row['id']),
+      authorUsername: usernamesById[row['author_id']],
+    );
   }).toList();
 }
 
@@ -32,7 +41,11 @@ final homeFeedProvider = FutureProvider.family<List<Poll>, String?>((ref, catego
           .order('created_at', ascending: false)
           .limit(50);
 
-  return _parsePollsWithOptions(rows as List);
+  final pollRows = (rows as List).cast<Map<String, dynamic>>();
+  final authorIds = pollRows.map((p) => p['author_id'] as String).toSet().toList();
+  final usernamesById = await fetchUsernames(authorIds);
+
+  return _parsePollsWithOptions(pollRows, usernamesById: usernamesById);
 });
 
 /// "Takip Ettiklerim" sekmesi: sadece takip edilen kullanicilarin actigi
@@ -53,9 +66,12 @@ final followingFeedProvider = FutureProvider.autoDispose<List<Poll>>((ref) async
       .order('created_at', ascending: false)
       .limit(50);
 
+  final pollRows = (rows as List).cast<Map<String, dynamic>>();
+  final usernamesById = await fetchUsernames(followedIds);
+
   final votedIds = await fetchMyVotedPollIds();
   final favoritedIds = await FavoriteRepository().fetchMyFavoritedPollIds();
-  return _parsePollsWithOptions(rows as List, favoritedIds: favoritedIds)
+  return _parsePollsWithOptions(pollRows, favoritedIds: favoritedIds, usernamesById: usernamesById)
       .where((p) => !votedIds.contains(p.id) && !p.isConcluded)
       .toList();
 });
