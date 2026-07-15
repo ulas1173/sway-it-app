@@ -1,9 +1,14 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/categories/category_providers.dart';
 import '../../core/polls/home_feed_provider.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_widgets.dart';
+import '../../models/category.dart';
 import '../../models/poll.dart';
 import '../swipe/swipe_feed_page.dart';
 
@@ -45,24 +50,124 @@ class HomeFeedPage extends ConsumerWidget {
                 ),
               ),
             ],
-            bottom: TabBar(
-              isScrollable: true,
-              tabs: [
-                const Tab(text: 'Tümü'),
-                ...categories.map((c) => Tab(text: c.name)),
-              ],
-            ),
           ),
-          body: TabBarView(
-            children: [
-              const _CategoryGrid(categoryId: null),
-              ...categories.map((c) => _CategoryGrid(categoryId: c.id)),
-            ],
-          ),
+          body: _DiscoverBody(categories: categories),
         ),
       ),
       loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
       error: (e, _) => Scaffold(body: Center(child: Text('Kategoriler yüklenemedi: $e'))),
+    );
+  }
+}
+
+/// Kategori kapsul cubugu + secili sekmenin grid'ini bir arada tutan govde.
+/// TabBar'in eski nesil alti cizgili gorunumu yerine, secimi TabController
+/// ile senkron tutan modern bir kapsul secici kullanir.
+class _DiscoverBody extends StatefulWidget {
+  const _DiscoverBody({required this.categories});
+
+  final List<AppCategory> categories;
+
+  @override
+  State<_DiscoverBody> createState() => _DiscoverBodyState();
+}
+
+class _DiscoverBodyState extends State<_DiscoverBody> {
+  TabController? _controller;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final controller = DefaultTabController.of(context);
+    if (controller != _controller) {
+      _controller?.removeListener(_onTabChanged);
+      _controller = controller..addListener(_onTabChanged);
+    }
+  }
+
+  void _onTabChanged() => setState(() {});
+
+  @override
+  void dispose() {
+    _controller?.removeListener(_onTabChanged);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _controller!;
+    return Column(
+      children: [
+        _CategoryChipsBar(controller: controller, categories: widget.categories),
+        Expanded(
+          child: TabBarView(
+            controller: controller,
+            children: [
+              const _CategoryGrid(categoryId: null),
+              ...widget.categories.map((c) => _CategoryGrid(categoryId: c.id)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Secili olanin arka planinda gradyanli/vurgu renkli, metni beyaz; secili
+/// olmayanlarin ise acik gri kapsullerde durdugu yatay kaydirilabilir
+/// kategori secici - eski alti cizgili TabBar'in modern yerine gecti.
+class _CategoryChipsBar extends StatelessWidget {
+  const _CategoryChipsBar({required this.controller, required this.categories});
+
+  final TabController controller;
+  final List<AppCategory> categories;
+
+  @override
+  Widget build(BuildContext context) {
+    final labels = ['Tümü', ...categories.map((c) => c.name)];
+
+    return SizedBox(
+      height: 52,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        itemCount: labels.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final isSelected = controller.index == index;
+          return GestureDetector(
+            onTap: () => controller.animateTo(index),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOut,
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+              decoration: BoxDecoration(
+                gradient: isSelected
+                    ? const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [AppTheme.coral, Color(0xFF8B5CF6)],
+                      )
+                    : null,
+                color: isSelected ? null : const Color(0xFFEDEFF4),
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: isSelected
+                    ? [BoxShadow(color: AppTheme.coral.withOpacity(0.28), blurRadius: 16, offset: const Offset(0, 6))]
+                    : null,
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                labels[index],
+                style: GoogleFonts.inter(
+                  fontSize: 13,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                  color: isSelected ? Colors.white : Colors.grey.shade600,
+                ),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }
@@ -97,11 +202,11 @@ class PollGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GridView.builder(
-      padding: const EdgeInsets.all(8),
+      padding: const EdgeInsets.all(12),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2,
-        mainAxisSpacing: 8,
-        crossAxisSpacing: 8,
+        mainAxisSpacing: 14,
+        crossAxisSpacing: 14,
         childAspectRatio: 0.75,
       ),
       itemCount: polls.length,
@@ -119,57 +224,76 @@ class _GridPollCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final thumbnailUrl = poll.options.isNotEmpty ? poll.options.first.imageUrl : null;
 
-    return InkWell(
-      borderRadius: BorderRadius.circular(16),
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => SwipeFeedPage(categoryId: poll.categoryId, initialPollId: poll.id),
-        ),
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: AppTheme.softShadowSmall,
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            thumbnailUrl != null
-                ? Image.network(thumbnailUrl, fit: BoxFit.cover)
-                : Container(color: Colors.grey.shade300),
-            if (poll.pollType == 'ab')
-              Positioned(
-                top: 6,
-                right: 6,
-                child: Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withOpacity(0.45),
-                    shape: BoxShape.circle,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(24),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => SwipeFeedPage(categoryId: poll.categoryId, initialPollId: poll.id),
+          ),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(24),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              thumbnailUrl != null
+                  ? Image.network(thumbnailUrl, fit: BoxFit.cover)
+                  : Container(color: Colors.grey.shade200),
+              if (poll.pollType == 'ab')
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: ClipOval(
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                      child: Container(
+                        padding: const EdgeInsets.all(5),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withOpacity(0.32),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white.withOpacity(0.3)),
+                        ),
+                        child: const Icon(Icons.compare_arrows, size: 14, color: Colors.white),
+                      ),
+                    ),
                   ),
-                  child: const Icon(Icons.compare_arrows, size: 14, color: Colors.white),
+                ),
+              // Resmin alt yarisindan yukari dogru seffaflasan siyah gradyan:
+              // basligin arka planindaki gorsel ne olursa olsun metin daima
+              // net okunsun diye ayri, daha genis bir katman olarak eklendi.
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: Container(
+                  height: 76,
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Colors.transparent, Color(0xE6000000)],
+                    ),
+                  ),
                 ),
               ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Colors.transparent, Colors.black87],
-                  ),
-                ),
+              Positioned(
+                left: 10,
+                right: 10,
+                bottom: 10,
                 child: Text(
                   poll.question,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                  style: GoogleFonts.inter(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w500),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

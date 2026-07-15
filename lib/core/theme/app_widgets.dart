@@ -2,13 +2,14 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import 'app_theme.dart';
 import '../wallet/wallet_providers.dart';
 
 /// A/B karşılaştırma kartlarında iki görsel arasında görünen dairesel "VS"
-/// rozeti: prototipteki gibi sade beyaz daire, yumuşak gölge ve gri-mavi
-/// kalın "VS" yazısı.
+/// rozeti: buzlu cam (frosted glass) efektli, yarı saydam beyaz zemin,
+/// ince bir kenarlık ve çok yumuşak/geniş yayılımlı bir gölge.
 class VsBadge extends StatelessWidget {
   const VsBadge({super.key, this.size = 44});
 
@@ -19,19 +20,27 @@ class VsBadge extends StatelessWidget {
     return Container(
       width: size,
       height: size,
-      decoration: const BoxDecoration(
-        shape: BoxShape.circle,
-        color: Colors.white,
-        boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 10, offset: Offset(0, 3))],
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        'VS',
-        style: TextStyle(
-          color: const Color(0xFF9AA5B4),
-          fontWeight: FontWeight.w900,
-          fontSize: size * 0.34,
-          letterSpacing: 0.5,
+      decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: AppTheme.softShadowSmall),
+      child: ClipOval(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+          child: Container(
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Colors.white.withOpacity(0.55),
+              border: Border.all(color: Colors.white.withOpacity(0.6), width: 1),
+            ),
+            child: Text(
+              'VS',
+              style: GoogleFonts.inter(
+                color: const Color(0xFF7C8698),
+                fontWeight: FontWeight.w700,
+                fontSize: size * 0.32,
+                letterSpacing: 0.4,
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -105,9 +114,9 @@ class CoinBalanceChip extends ConsumerWidget {
                 alignment: Alignment.center,
                 child: Text(
                   '\$',
-                  style: TextStyle(
+                  style: GoogleFonts.inter(
                     color: AppTheme.emerald,
-                    fontWeight: FontWeight.w900,
+                    fontWeight: FontWeight.w700,
                     fontSize: 13,
                   ),
                 ),
@@ -116,7 +125,7 @@ class CoinBalanceChip extends ConsumerWidget {
               balanceAsync.when(
                 data: (value) => Text(
                   '${value ?? 0}',
-                  style: const TextStyle(color: AppTheme.slate900, fontWeight: FontWeight.w800, fontSize: 14),
+                  style: GoogleFonts.inter(color: AppTheme.slate900, fontWeight: FontWeight.w600, fontSize: 14),
                 ),
                 loading: () => const SizedBox(
                   width: 11,

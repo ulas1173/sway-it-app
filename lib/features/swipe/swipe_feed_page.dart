@@ -1,5 +1,8 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/polls/favorite_repository.dart';
 import '../../core/polls/home_feed_provider.dart';
@@ -497,6 +500,7 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
             },
           ),
         ),
+        const SizedBox(height: 20),
         _buildActionBar(poll),
       ],
     );
@@ -567,26 +571,38 @@ class _ActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isEnabled = onTap != null;
-    return Material(
-      color: isEnabled ? backgroundColor : Colors.grey.shade200,
-      shape: const CircleBorder(),
-      elevation: 4,
-      shadowColor: backgroundColor.withOpacity(0.4),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: SizedBox(
-          width: size,
-          height: size,
-          child: Icon(icon, color: isEnabled ? iconColor : Colors.grey.shade400, size: size * 0.46),
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: isEnabled
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [backgroundColor, backgroundColor.withOpacity(0.78)],
+              )
+            : null,
+        color: isEnabled ? null : Colors.grey.shade200,
+        boxShadow: isEnabled
+            ? [BoxShadow(color: backgroundColor.withOpacity(0.28), blurRadius: 22, offset: const Offset(0, 8))]
+            : AppTheme.softShadowSmall,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: Icon(icon, color: isEnabled ? iconColor : Colors.grey.shade400, size: size * 0.44),
         ),
       ),
     );
   }
 }
 
-/// Beyaz zemin + renkli cerceve/ikon: prototipteki A/B/geri-al butonlarinin
-/// "outlined" gorunumu.
+/// Cok hafif buzlu-cam zeminli, renkli ince cerceveli ve yumusak golgeli
+/// "outlined" gorunum: prototipteki A/B/geri-al butonlarinin modern versiyonu.
 class _OutlinedActionButton extends StatelessWidget {
   const _OutlinedActionButton({
     required this.icon,
@@ -604,26 +620,34 @@ class _OutlinedActionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final isEnabled = onTap != null;
     final effectiveColor = isEnabled ? color : Colors.grey.shade300;
-    return Material(
-      color: Colors.white,
-      shape: CircleBorder(side: BorderSide(color: effectiveColor, width: 2)),
-      elevation: 3,
-      shadowColor: Colors.black26,
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: SizedBox(
-          width: size,
-          height: size,
-          child: Icon(icon, color: effectiveColor, size: size * 0.46),
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Colors.white, effectiveColor.withOpacity(0.05)],
+        ),
+        border: Border.all(color: effectiveColor, width: 1.6),
+        boxShadow: AppTheme.softShadowSmall,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: Icon(icon, color: effectiveColor, size: size * 0.44),
         ),
       ),
     );
   }
 }
 
-/// A / B icin: beyaz zemin, renkli kalin cerceve, icinde renkli kalin harf -
-/// prototipteki "outlined" A/B butonlarina uygun.
+/// A / B icin: cok hafif gradyanli beyaz zemin, renkli ince cerceve, icinde
+/// zarif agirlikli renkli harf - dolu renk degil, "premium outline" gorunum.
 class _LetterButton extends StatelessWidget {
   const _LetterButton({required this.letter, required this.color, required this.onTap});
 
@@ -633,21 +657,29 @@ class _LetterButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      shape: CircleBorder(side: BorderSide(color: color, width: 2.4)),
-      elevation: 3,
-      shadowColor: Colors.black26,
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: SizedBox(
-          width: 60,
-          height: 60,
+    return Container(
+      width: 60,
+      height: 60,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Colors.white, color.withOpacity(0.06)],
+        ),
+        border: Border.all(color: color, width: 1.8),
+        boxShadow: AppTheme.softShadow,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
           child: Center(
             child: Text(
               letter,
-              style: TextStyle(color: color, fontWeight: FontWeight.w900, fontSize: 22),
+              style: GoogleFonts.inter(color: color, fontWeight: FontWeight.w700, fontSize: 20),
             ),
           ),
         ),
@@ -682,8 +714,8 @@ class _PollCard extends StatelessWidget {
       height: height,
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 18, offset: Offset(0, 10))],
+        borderRadius: BorderRadius.circular(32),
+        boxShadow: AppTheme.softShadow,
       ),
       clipBehavior: Clip.antiAlias,
       child: Stack(
@@ -698,8 +730,8 @@ class _PollCard extends StatelessWidget {
                   poll.question,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
+                  style: GoogleFonts.inter(
+                    fontWeight: FontWeight.w600,
                     fontSize: 16,
                     color: AppTheme.slate900,
                   ),
@@ -733,12 +765,12 @@ class _PollCard extends StatelessWidget {
           Expanded(
             child: Text(
               poll.displayAuthorName,
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: AppTheme.slate900),
+              style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 14, color: AppTheme.slate900),
             ),
           ),
           Text(
             formatRelativeTime(poll.createdAt),
-            style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
+            style: GoogleFonts.inter(fontSize: 12, color: Colors.grey.shade500, fontWeight: FontWeight.w400),
           ),
         ],
       ),
@@ -773,7 +805,7 @@ class _PollCard extends StatelessWidget {
                   Positioned(
                     right: 10,
                     bottom: 10,
-                    child: _optionBadge('B', AppTheme.actionSky, poll.optionB?.label, mirrored: true),
+                    child: _optionBadge('B', AppTheme.actionSky, poll.optionB?.label),
                   ),
                 ],
               ),
@@ -794,41 +826,59 @@ class _PollCard extends StatelessWidget {
         Positioned(
           right: 10,
           bottom: 10,
-          child: _optionBadge('E', AppTheme.actionSky, 'Evet', mirrored: true),
+          child: _optionBadge('E', AppTheme.actionSky, 'Evet'),
         ),
       ],
     );
   }
 
-  /// Prototipteki gibi: gorselin uzerinde dolu renkli harf dairesi + yaninda
-  /// beyaz, golgeli kalin metin (arka plan pili yok, direkt gorsel uzerinde).
-  Widget _optionBadge(String key, Color color, String? label, {bool mirrored = false}) {
-    const shadow = [Shadow(color: Colors.black54, blurRadius: 6, offset: Offset(0, 1))];
-    final circle = Container(
-      width: 26,
-      height: 26,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: color,
-        border: Border.all(color: Colors.white, width: 1.6),
-        boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 4)],
-      ),
-      alignment: Alignment.center,
-      child: Text(key, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13)),
-    );
-    final hasLabel = label != null && label.isNotEmpty;
-    final text = hasLabel
-        ? Text(
-            label,
-            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14, shadows: shadow),
-          )
-        : null;
+  /// Gorselin alt kosesinde, yatay bir kapsul (hap) icinde onde renkli harf
+  /// dairesi, hemen yaninda secenegin metni ("Secenek A" gibi). Kapsulun
+  /// zemini yari saydam/buzlu-cam gorunumlu, koseleri tam yuvarlak (30).
+  Widget _optionBadge(String key, Color color, String? label) {
+    final displayLabel = (label != null && label.isNotEmpty) ? label : 'Seçenek $key';
 
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: mirrored
-          ? [if (text != null) ...[text, const SizedBox(width: 8)], circle]
-          : [circle, if (text != null) ...[const SizedBox(width: 8), text]],
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(30),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
+            color: Colors.black.withOpacity(0.22),
+            borderRadius: BorderRadius.circular(30),
+            border: Border.all(color: Colors.white.withOpacity(0.28), width: 1),
+            boxShadow: AppTheme.softShadowSmall,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 20,
+                height: 20,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [color, color.withOpacity(0.75)],
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  key,
+                  style: GoogleFonts.inter(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 11),
+                ),
+              ),
+              const SizedBox(width: 7),
+              Text(
+                displayLabel,
+                style: GoogleFonts.inter(color: Colors.white, fontWeight: FontWeight.w500, fontSize: 13),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

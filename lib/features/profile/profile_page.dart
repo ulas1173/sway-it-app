@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/auth/auth_providers.dart';
 import '../../core/profile/follow_repository.dart';
@@ -107,46 +108,58 @@ class _ProfileTabs extends ConsumerWidget {
           padding: const EdgeInsets.symmetric(vertical: 16),
           child: Column(
             children: [
-              CircleAvatar(
-                radius: 36,
-                backgroundColor: scheme.primary.withValues(alpha: 0.15),
-                child: Icon(Icons.person, size: 36, color: scheme.primary),
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white,
+                  border: Border.all(color: scheme.primary.withOpacity(0.16), width: 1.5),
+                  boxShadow: AppTheme.softShadowSmall,
+                ),
+                child: CircleAvatar(
+                  radius: 36,
+                  backgroundColor: scheme.primary.withValues(alpha: 0.15),
+                  child: Icon(Icons.person, size: 36, color: scheme.primary),
+                ),
               ),
               const SizedBox(height: 12),
               if (!isOwnProfile) _FollowButton(userId: userId),
               const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  _StatCounter(
-                    label: "Sway'lerim",
-                    value: createdCount,
-                    onTap: () => tabController.animateTo(0),
-                  ),
-                  _StatCounter(
-                    label: 'Swaylediklerim',
-                    value: votedCount,
-                    onTap: () => tabController.animateTo(1),
-                  ),
-                  _StatCounter(
-                    label: 'Favorilerim',
-                    value: favCount,
-                    onTap: () => tabController.animateTo(2),
-                  ),
-                ],
+              Container(
+                margin: const EdgeInsets.symmetric(horizontal: 20),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: AppTheme.softShadowSmall,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    _StatCounter(
+                      label: "Sway'lerim",
+                      value: createdCount,
+                      onTap: () => tabController.animateTo(0),
+                    ),
+                    _StatDivider(),
+                    _StatCounter(
+                      label: 'Swaylediklerim',
+                      value: votedCount,
+                      onTap: () => tabController.animateTo(1),
+                    ),
+                    _StatDivider(),
+                    _StatCounter(
+                      label: 'Favorilerim',
+                      value: favCount,
+                      onTap: () => tabController.animateTo(2),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
         ),
-        TabBar(
-          tabs: const [
-            Tab(icon: Icon(Icons.grid_on_outlined), text: "Sway'lerim"),
-            Tab(icon: Icon(Icons.how_to_vote_outlined), text: 'Swaylediklerim'),
-            Tab(icon: Icon(Icons.bookmark_border), text: 'Favorilerim'),
-          ],
-          labelColor: scheme.primary,
-          unselectedLabelColor: scheme.onSurfaceVariant,
-        ),
+        _ProfileTabSelector(controller: tabController),
+        const SizedBox(height: 8),
         Expanded(
           child: TabBarView(
             children: [
@@ -247,23 +260,147 @@ class _StatCounter extends StatelessWidget {
     return Expanded(
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
+          padding: const EdgeInsets.symmetric(vertical: 14),
           child: Column(
             children: [
               Text(
                 '${value ?? '–'}',
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.w600, color: AppTheme.slate900),
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: 3),
               Text(
                 label,
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 11, color: Colors.grey),
+                style: GoogleFonts.inter(fontSize: 11, color: Colors.grey.shade500, fontWeight: FontWeight.w500),
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Ozet kartindaki sayaçlar arasinda ince, zarif bir ayrac.
+class _StatDivider extends StatelessWidget {
+  const _StatDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(width: 1, height: 30, color: Colors.grey.shade200);
+  }
+}
+
+/// iOS tarzi, kaydiran (animasyonlu) segmented control: acik gri hap zemin
+/// uzerinde, secili sekmenin altinda beyaz + yumusak golgeli bir kapsul
+/// TabController ile senkron sekilde kayar. Eski alti cizgili TabBar'in
+/// yerine geciyor.
+class _ProfileTabSelector extends StatefulWidget {
+  const _ProfileTabSelector({required this.controller});
+
+  final TabController controller;
+
+  @override
+  State<_ProfileTabSelector> createState() => _ProfileTabSelectorState();
+}
+
+class _ProfileTabSelectorState extends State<_ProfileTabSelector> {
+  static const _segments = [
+    (Icons.grid_on_outlined, "Sway'lerim"),
+    (Icons.how_to_vote_outlined, 'Swaylediklerim'),
+    (Icons.bookmark_border, 'Favorilerim'),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_onChanged);
+  }
+
+  void _onChanged() => setState(() {});
+
+  @override
+  void didUpdateWidget(covariant _ProfileTabSelector oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_onChanged);
+      widget.controller.addListener(_onChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onChanged);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final selectedIndex = widget.controller.index;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Container(
+        height: 46,
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: const Color(0xFFEDEFF4),
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final segmentWidth = constraints.maxWidth / _segments.length;
+            return Stack(
+              children: [
+                AnimatedAlign(
+                  duration: const Duration(milliseconds: 250),
+                  curve: Curves.easeOutCubic,
+                  alignment: Alignment(-1 + selectedIndex * (2 / (_segments.length - 1)), 0),
+                  child: Container(
+                    width: segmentWidth,
+                    height: double.infinity,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      boxShadow: AppTheme.softShadowSmall,
+                    ),
+                  ),
+                ),
+                Row(
+                  children: List.generate(_segments.length, (index) {
+                    final isSelected = index == selectedIndex;
+                    final (icon, label) = _segments[index];
+                    return Expanded(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => widget.controller.animateTo(index),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(icon, size: 15, color: isSelected ? AppTheme.coral : Colors.grey.shade500),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                label,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.inter(
+                                  fontSize: 11,
+                                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                                  color: isSelected ? AppTheme.slate900 : Colors.grey.shade500,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -411,7 +548,7 @@ class _PollGridItem extends ConsumerWidget {
       ),
       child: Text(
         '%${r['vote_percentage']}',
-        style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+        style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
       ),
     );
   }
@@ -439,7 +576,7 @@ class _PollPreviewSheet extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(poll.question,
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
             const SizedBox(height: 16),
             SizedBox(
               height: 180,
@@ -468,7 +605,7 @@ class _PollPreviewSheet extends ConsumerWidget {
                     child: Row(
                       children: [
                         Text(r['option_key'] as String,
-                            style: const TextStyle(fontWeight: FontWeight.bold)),
+                            style: const TextStyle(fontWeight: FontWeight.w600)),
                         const SizedBox(width: 8),
                         Expanded(
                           child: LinearProgressIndicator(

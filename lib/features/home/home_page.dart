@@ -1,4 +1,7 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../home_feed/home_feed_page.dart';
@@ -48,14 +51,14 @@ class _HomePageState extends State<HomePage> {
         child: DecoratedBox(
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            // Prototipteki mercan -> mor gecisli "+" butonu.
+            // Prototipteki mercan -> mor gecisli, hafif/premium "+" butonu.
             gradient: const LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [AppTheme.coral, Color(0xFF8B5CF6)],
             ),
             boxShadow: [
-              BoxShadow(color: Colors.black.withOpacity(0.22), blurRadius: 6, offset: const Offset(0, 3)),
+              BoxShadow(color: AppTheme.coral.withOpacity(0.32), blurRadius: 25, spreadRadius: 0, offset: const Offset(0, 8)),
             ],
           ),
           child: Material(
@@ -64,50 +67,63 @@ class _HomePageState extends State<HomePage> {
             child: InkWell(
               customBorder: const CircleBorder(),
               onTap: _openCreatePoll,
-              child: const Icon(Icons.add, size: 30, color: Colors.white),
+              child: const Icon(Icons.add, size: 28, color: Colors.white),
             ),
           ),
         ),
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-      bottomNavigationBar: BottomAppBar(
-        shape: const CircularNotchedRectangle(),
-        notchMargin: 10,
-        elevation: 8,
-        color: Colors.white,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            _NavIconButton(
-              icon: Icons.grid_view_outlined,
-              activeIcon: Icons.grid_view_rounded,
-              label: 'Keşfet',
-              isSelected: _index == 0,
-              onTap: () => _select(0),
+      bottomNavigationBar: ClipRect(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+          child: Container(
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.72),
+              boxShadow: AppTheme.softShadow,
+              border: Border(top: BorderSide(color: Colors.white.withOpacity(0.6), width: 1)),
             ),
-            _NavIconButton(
-              icon: Icons.swipe_outlined,
-              activeIcon: Icons.swipe,
-              label: 'Sway',
-              isSelected: _index == 1,
-              onTap: () => _select(1),
+            child: BottomAppBar(
+              shape: const CircularNotchedRectangle(),
+              notchMargin: 10,
+              elevation: 0,
+              color: Colors.transparent,
+              surfaceTintColor: Colors.transparent,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  _NavIconButton(
+                    icon: Icons.grid_view_outlined,
+                    activeIcon: Icons.grid_view_rounded,
+                    label: 'Keşfet',
+                    isSelected: _index == 0,
+                    onTap: () => _select(0),
+                  ),
+                  _NavIconButton(
+                    icon: Icons.swipe_outlined,
+                    activeIcon: Icons.swipe,
+                    label: 'Sway',
+                    isSelected: _index == 1,
+                    onTap: () => _select(1),
+                  ),
+                  const SizedBox(width: 48), // ortadaki + butonuna yer acar
+                  _NavIconButton(
+                    icon: Icons.people_outline,
+                    activeIcon: Icons.people,
+                    label: 'Takip',
+                    isSelected: _index == 2,
+                    onTap: () => _select(2),
+                  ),
+                  _NavIconButton(
+                    icon: Icons.person_outline,
+                    activeIcon: Icons.person,
+                    label: 'Profil',
+                    isSelected: _index == 3,
+                    onTap: () => _select(3),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(width: 48), // ortadaki + butonuna yer acar
-            _NavIconButton(
-              icon: Icons.people_outline,
-              activeIcon: Icons.people,
-              label: 'Takip',
-              isSelected: _index == 2,
-              onTap: () => _select(2),
-            ),
-            _NavIconButton(
-              icon: Icons.person_outline,
-              activeIcon: Icons.person,
-              label: 'Profil',
-              isSelected: _index == 3,
-              onTap: () => _select(3),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -145,7 +161,11 @@ class _NavIconButton extends StatelessWidget {
             const SizedBox(height: 2),
             Text(
               label,
-              style: TextStyle(fontSize: 10, color: color, fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500),
+              style: GoogleFonts.inter(
+                fontSize: 10,
+                color: color,
+                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+              ),
             ),
           ],
         ),
