@@ -8,9 +8,11 @@ import '../../core/profile/profile_providers.dart';
 import '../../core/profile/profile_repository.dart';
 import '../../core/supabase/supabase_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/app_widgets.dart';
 import '../../core/theme/theme_mode_provider.dart';
 import '../../models/poll.dart';
 import '../preferences/category_preferences_page.dart';
+import 'edit_profile_page.dart';
 
 /// Instagram tarzi profil ekrani: ust kisimda avatar + istatistikler,
 /// altinda ikon sekmeler (Sway'lerim / Swaylediklerim / Favorilerim) ve
@@ -116,14 +118,19 @@ class _ProfileTabs extends ConsumerWidget {
                   border: Border.all(color: scheme.primary.withOpacity(0.16), width: 1.5),
                   boxShadow: AppTheme.softShadowSmall,
                 ),
-                child: CircleAvatar(
-                  radius: 36,
-                  backgroundColor: scheme.primary.withValues(alpha: 0.15),
-                  child: Icon(Icons.person, size: 36, color: scheme.primary),
-                ),
+                child: UserAvatar(userId: userId, radius: 36),
               ),
               const SizedBox(height: 12),
-              if (!isOwnProfile) _FollowButton(userId: userId),
+              if (isOwnProfile)
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.edit_outlined, size: 16),
+                  label: const Text('Profili Düzenle'),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const EditProfilePage()),
+                  ),
+                )
+              else
+                _FollowButton(userId: userId),
               const SizedBox(height: 12),
               Container(
                 margin: const EdgeInsets.symmetric(horizontal: 20),

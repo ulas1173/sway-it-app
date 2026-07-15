@@ -1,5 +1,32 @@
+import 'dart:typed_data';
+
+import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../../models/poll.dart';
+import '../../models/profile.dart';
 import '../supabase/supabase_service.dart';
+
+/// Profil fotografi icin izin verilen uzantilar (avatars bucket'inin
+/// allowed_mime_types kisitiyla ayni: jpg/jpeg/png/webp).
+const _allowedAvatarExtensions = ['jpg', 'jpeg', 'png', 'webp'];
+
+/// avatars bucket'i icin dosya boyutu siniri (bucket'ta da 5 MB olarak
+/// tanimli - bkz. supabase/migrations/0002_storage_media.sql).
+const _maxAvatarSizeBytes = 5 * 1024 * 1024;
+
+/// Kullanici adi kurali: sadece harf, rakam, nokta ve alt cizgi, 3-24 karakter
+/// (profiles tablosundaki check constraint'le ayni - bkz.
+/// supabase/migrations/0004_fix_profiles_schema.sql).
+final usernameRegExp = RegExp(r'^[a-zA-Z0-9_.]+$');
+
+class ProfileUpdateException implements Exception {
+  ProfileUpdateException(this.message);
+  final String message;
+
+  @override
+  String toString() => message;
+}
 
 class VoteHistoryEntry {
   final Poll poll;
@@ -13,6 +40,85 @@ class ProfileRepository {
     final row =
         await supabase.from('profiles').select('username').eq('id', userId).single();
     return row['username'] as String;
+  }
+
+  /// Profili Duzenle sayfasi ve avatar gosterimleri icin kullanicinin
+  /// kullanici adi + profil fotografi bilgisini tek seferde ceker.
+  Future<Profile> getProfile(String userId) async {
+    final row = await supabase
+        .from('profiles')
+        .select('id, username, avatar_url')
+        .eq('id', userId)
+        .single();
+    return Profile.fromJson(row);
+  }
+
+  /// Kullanici adini gunceller. Benzersizlik/format kontrolu UI tarafinda
+  /// (is_username_taken RPC + regex) onceden yapilir; buradaki unique index
+  /// veritabani seviyesinde son bir guvenlik agidir.
+  Future<void> updateUsername(String userId, String newUsername) async {
+    try {
+      await supabase.from('profiles').update({'username': newUsername}).eq('id', userId);
+    } catch (e) {
+      final message = e.toString().toLowerCase();
+      if (message.contains('profiles_username') || message.contains('username_lower_idx')) {
+        throw ProfileUpdateException('Bu kullanıcı adı zaten kullanılıyor.');
+      }
+      rethrow;
+    }
+  }
+
+  /// Secilen gorseli 'avatars' bucket'ina yukler, kullanicinin eski
+  /// avatarlarini temizler ve profiles.avatar_url'i gunceller. Yeni (cache
+  /// busting sorgu parametreli) URL'i doner.
+  Future<String> updateAvatar(String userId, XFile file) async {
+    final extension = _extensionFromFileName(file.name);
+    if (!_allowedAvatarExtensions.contains(extension)) {
+      throw ProfileUpdateException(
+        'Desteklenmeyen dosya türü. Sadece JPG, JPEG, PNG veya WEBP yükleyebilirsin.',
+      );
+    }
+
+    final Uint8List bytes = await file.readAsBytes();
+    if (bytes.length > _maxAvatarSizeBytes) {
+      throw ProfileUpdateException('Dosya boyutu 5 MB\'ı aşamaz.');
+    }
+
+    // Onceki avatar(lar) farkli bir uzantiyla yuklenmis olabilir; klasorde
+    // birikmesinler diye once temizliyoruz (best-effort, basarisiz olursa
+    // yeni yuklemeyi engellemez).
+    try {
+      final existing = await supabase.storage.from('avatars').list(path: userId);
+      if (existing.isNotEmpty) {
+        await supabase.storage
+            .from('avatars')
+            .remove(existing.map((f) => '$userId/${f.name}').toList());
+      }
+    } catch (_) {
+      // Temizlik basarisiz olsa da yuklemeye devam et.
+    }
+
+    final storagePath = '$userId/avatar.$extension';
+    await supabase.storage.from('avatars').uploadBinary(
+          storagePath,
+          bytes,
+          fileOptions: const FileOptions(upsert: true),
+        );
+
+    final publicUrl = supabase.storage.from('avatars').getPublicUrl(storagePath);
+    // Ayni dosya adi tekrar yuklendiginde eski cache'lenmis gorselin aninda
+    // degismesi icin cache-busting sorgu parametresi ekliyoruz.
+    final cacheBustedUrl = '$publicUrl?v=${DateTime.now().millisecondsSinceEpoch}';
+
+    await supabase.from('profiles').update({'avatar_url': cacheBustedUrl}).eq('id', userId);
+
+    return cacheBustedUrl;
+  }
+
+  String _extensionFromFileName(String fileName) {
+    final parts = fileName.split('.');
+    if (parts.length < 2) return '';
+    return parts.last.toLowerCase();
   }
 
   List<Poll> _parsePollsWithOptions(List rows) {

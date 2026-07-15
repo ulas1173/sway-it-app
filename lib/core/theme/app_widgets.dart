@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'app_theme.dart';
+import '../profile/profile_providers.dart';
 import '../wallet/wallet_providers.dart';
 
 /// A/B karşılaştırma kartlarında iki görsel arasında görünen dairesel "VS"
@@ -138,6 +139,38 @@ class CoinBalanceChip extends ConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Kullanicinin profil fotografini gosteren dairesel avatar: `avatar_url`
+/// varsa agdan yuklenir, yoksa uygulamanin her yerinde kullanilan varsayilan
+/// kisi ikonu placeholder'i gosterilir. Ust bardaki profil ikonu, Profil
+/// sayfasi ve Profili Duzenle sayfasi hepsi bu widget'i kullanir - boylece
+/// bir yerde guncellenen fotograf hepsinde ayni anda yansir.
+class UserAvatar extends ConsumerWidget {
+  const UserAvatar({super.key, required this.userId, this.radius = 16, this.iconSize});
+
+  final String userId;
+  final double radius;
+
+  /// Belirtilmezse radius'a gore orantili bir ikon boyutu kullanilir.
+  final double? iconSize;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scheme = Theme.of(context).colorScheme;
+    final profileAsync = ref.watch(profileProvider(userId));
+    final avatarUrl = profileAsync.valueOrNull?.avatarUrl;
+    final resolvedIconSize = iconSize ?? radius * 1.125;
+
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: scheme.primary.withOpacity(0.15),
+      backgroundImage: avatarUrl != null ? NetworkImage(avatarUrl) : null,
+      child: avatarUrl == null
+          ? Icon(Icons.person, size: resolvedIconSize, color: scheme.primary)
+          : null,
     );
   }
 }

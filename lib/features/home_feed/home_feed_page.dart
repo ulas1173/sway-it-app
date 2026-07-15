@@ -6,10 +6,12 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/categories/category_providers.dart';
 import '../../core/polls/home_feed_provider.dart';
+import '../../core/supabase/supabase_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_widgets.dart';
 import '../../models/category.dart';
 import '../../models/poll.dart';
+import '../profile/profile_page.dart';
 import '../swipe/swipe_feed_page.dart';
 
 /// Kesif ekrani: "Tumu" + kategori sekmeleri, 2 sutunlu grid. Bir kareye
@@ -43,10 +45,11 @@ class HomeFeedPage extends ConsumerWidget {
             actions: [
               Padding(
                 padding: const EdgeInsets.only(right: 14),
-                child: CircleAvatar(
-                  radius: 16,
-                  backgroundColor: Theme.of(context).colorScheme.primary.withOpacity(0.15),
-                  child: Icon(Icons.person, size: 18, color: Theme.of(context).colorScheme.primary),
+                child: GestureDetector(
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const ProfilePage()),
+                  ),
+                  child: UserAvatar(userId: supabase.auth.currentUser!.id, radius: 16),
                 ),
               ),
             ],

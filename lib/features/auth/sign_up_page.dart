@@ -73,13 +73,48 @@ class _SignUpPageState extends ConsumerState<SignUpPage> {
   bool _isLoading = false;
   String? _errorMessage;
 
+  // Sifre alaninin altindaki yardimci metni SADECE karsilanmayan kurallar
+  // icin, kullanici yazmaya basladiktan sonra gosteriyoruz - bos alanda
+  // veya tum kurallar karsilaninca gereksiz yer kaplamasin diye.
+  bool _passwordTouched = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _passwordController.addListener(_onPasswordChanged);
+  }
+
+  void _onPasswordChanged() {
+    if (!_passwordTouched && _passwordController.text.isNotEmpty) {
+      setState(() => _passwordTouched = true);
+    } else {
+      setState(() {});
+    }
+  }
+
   @override
   void dispose() {
+    _passwordController.removeListener(_onPasswordChanged);
     _usernameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
     super.dispose();
+  }
+
+  /// Sifrenin HENUZ karsilamadigi kurallari dondurur (bos liste = tum
+  /// kurallar karsilaniyor). Kullanici yazdikca liste kisalir/uzar.
+  List<String> _unmetPasswordRequirements(String value) {
+    final unmet = <String>[];
+    if (value.length < 8) unmet.add('En az 8 karakter');
+    if (!RegExp(r'[A-Z]').hasMatch(value)) unmet.add('Büyük harf');
+    if (!RegExp(r'[a-z]').hasMatch(value)) unmet.add('Küçük harf');
+    if (!RegExp(r'[0-9]').hasMatch(value)) unmet.add('Rakam');
+    if (!RegExp(r'[^A-Za-z0-9]').hasMatch(value)) unmet.add('Özel karakter');
+    if (_hasTooManySequentialDigits(value)) {
+      unmet.add('Art arda en fazla 3 rakam olabilir');
+    }
+    return unmet;
   }
 
   Future<void> _handleSignUp() async {
@@ -200,19 +235,30 @@ class _SignUpPageState extends ConsumerState<SignUpPage> {
                                 : null,
                           ),
                           const SizedBox(height: 16),
-                          TextFormField(
-                            controller: _passwordController,
-                            style: const TextStyle(color: Colors.white),
-                            decoration: _fieldDecoration(
-                              'Şifre',
-                              icon: Icons.lock_outline,
-                              helper:
-                                  '$_passwordRequirementsText\nArt arda 3\'ten fazla ardışık rakam (1234 gibi) içeremez.',
-                              helperMaxLines: 3,
-                            ),
-                            obscureText: true,
-                            validator: (v) => _validatePassword(v),
-                          ),
+                          Builder(builder: (context) {
+                            final unmetRequirements =
+                                _unmetPasswordRequirements(_passwordController.text);
+                            // Sadece kullanici yazmaya basladiktan sonra VE
+                            // karsilanmayan bir kural varsa gosteriyoruz;
+                            // sifre kurallara uygun oldugunda alan tamamen
+                            // kaybolur (goze batmasin, yer kaplamasin).
+                            final helperText = (_passwordTouched && unmetRequirements.isNotEmpty)
+                                ? unmetRequirements.map((r) => '• $r').join('\n')
+                                : null;
+
+                            return TextFormField(
+                              controller: _passwordController,
+                              style: const TextStyle(color: Colors.white),
+                              decoration: _fieldDecoration(
+                                'Şifre',
+                                icon: Icons.lock_outline,
+                                helper: helperText,
+                                helperMaxLines: unmetRequirements.length + 1,
+                              ),
+                              obscureText: true,
+                              validator: (v) => _validatePassword(v),
+                            );
+                          }),
                           const SizedBox(height: 16),
                           TextFormField(
                             controller: _confirmPasswordController,

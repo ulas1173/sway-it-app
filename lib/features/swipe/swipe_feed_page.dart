@@ -13,6 +13,7 @@ import '../../core/supabase/supabase_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_widgets.dart';
 import '../../models/poll.dart';
+import '../profile/profile_page.dart';
 
 /// Sway (Tinder tarzi swipe) ekrani.
 ///
@@ -73,7 +74,6 @@ class _SwipeFeedPageState extends ConsumerState<SwipeFeedPage> {
   Widget build(BuildContext context) {
     final categoryId = widget.categoryId;
     final followingOnly = widget.followingOnly;
-    final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -99,10 +99,11 @@ class _SwipeFeedPageState extends ConsumerState<SwipeFeedPage> {
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 14),
-            child: CircleAvatar(
-              radius: 16,
-              backgroundColor: scheme.primary.withOpacity(0.15),
-              child: Icon(Icons.person, size: 18, color: scheme.primary),
+            child: GestureDetector(
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const ProfilePage()),
+              ),
+              child: UserAvatar(userId: supabase.auth.currentUser!.id, radius: 16),
             ),
           ),
         ],
