@@ -45,11 +45,11 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
     setState(() => _isUploadingAvatar = true);
     try {
       await ref.read(profileRepositoryProvider).updateAvatar(_userId, file);
+      if (!mounted) return;
+
       ref.invalidate(profileProvider(_userId));
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Profil fotoğrafı güncellendi.')));
-      }
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Profil fotoğrafı güncellendi.')));
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -82,21 +82,22 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
 
     try {
       final taken = await ref.read(authRepositoryProvider).isUsernameTaken(newUsername);
+      if (!mounted) return;
       if (taken) {
         setState(() => _usernameError = 'Bu kullanıcı adı zaten kullanılıyor.');
         return;
       }
 
       await ref.read(profileRepositoryProvider).updateUsername(_userId, newUsername);
+      if (!mounted) return;
+
       ref.invalidate(profileProvider(_userId));
       ref.invalidate(usernameProvider(_userId));
 
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Kullanıcı adı güncellendi.')));
-      }
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Kullanıcı adı güncellendi.')));
     } catch (e) {
-      setState(() => _usernameError = _friendlyErrorMessage(e));
+      if (mounted) setState(() => _usernameError = _friendlyErrorMessage(e));
     } finally {
       if (mounted) setState(() => _isSavingUsername = false);
     }

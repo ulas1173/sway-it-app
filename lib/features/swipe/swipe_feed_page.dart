@@ -346,6 +346,7 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
 
     try {
       await widget.onUndo(entry.poll.id);
+      if (!mounted) return;
 
       final screenWidth = MediaQuery.of(context).size.width;
       final startOffset = Offset(entry.wasRight ? screenWidth * 1.5 : -screenWidth * 1.5, 0);

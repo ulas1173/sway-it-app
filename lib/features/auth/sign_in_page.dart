@@ -44,7 +44,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
     } catch (e) {
       // Kasitli olarak genel bir mesaj: kullanici adi bulunamadi mi, sifre mi
       // yanlis - ayrimini disariya sizdirmiyoruz (enumeration onlemi).
-      setState(() => _errorMessage = 'E-posta/kullanıcı adı veya şifre hatalı.');
+      if (mounted) setState(() => _errorMessage = 'E-posta/kullanıcı adı veya şifre hatalı.');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }

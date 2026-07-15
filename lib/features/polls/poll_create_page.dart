@@ -45,7 +45,7 @@ class _PollCreatePageState extends ConsumerState<PollCreatePage> {
 
   Future<void> _pickImage(void Function(XFile) onPicked) async {
     final file = await _picker.pickImage(source: ImageSource.gallery, imageQuality: 85);
-    if (file != null) setState(() => onPicked(file));
+    if (file != null && mounted) setState(() => onPicked(file));
   }
 
   bool get _imagesReady => _pollType == 'ab'
@@ -93,7 +93,7 @@ class _PollCreatePageState extends ConsumerState<PollCreatePage> {
 
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
-      setState(() => _errorMessage = 'Anket oluşturulamadı: $e');
+      if (mounted) setState(() => _errorMessage = 'Anket oluşturulamadı: $e');
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }

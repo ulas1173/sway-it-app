@@ -134,12 +134,14 @@ class _SignUpPageState extends ConsumerState<SignUpPage> {
       // Göndermeden önce çakışmaları kontrol et - kullanıcıya anlık ve net
       // geri bildirim vermek için (ham veritabanı hatası yerine).
       final emailTaken = await repo.isEmailRegistered(email);
+      if (!mounted) return;
       if (emailTaken) {
         setState(() => _errorMessage = 'Bu e-posta adresi zaten kayıtlı.');
         return;
       }
 
       final usernameTaken = await repo.isUsernameTaken(username);
+      if (!mounted) return;
       if (usernameTaken) {
         setState(() => _errorMessage = 'Bu kullanıcı adı zaten alınmış.');
         return;
@@ -148,7 +150,7 @@ class _SignUpPageState extends ConsumerState<SignUpPage> {
       await repo.signUp(email: email, password: _passwordController.text, username: username);
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
-      setState(() => _errorMessage = _friendlySignUpError(e));
+      if (mounted) setState(() => _errorMessage = _friendlySignUpError(e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
