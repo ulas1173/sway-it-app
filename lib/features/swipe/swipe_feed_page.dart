@@ -312,7 +312,9 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
     // _pendingIsRight await'ten sonra degisebilir (kullanici hemen yeni bir
     // kart kaydirirsa); yerel kopya alarak yaris durumunu onluyoruz.
     final isRight = _pendingIsRight;
-    final option = _resolveOption(poll, isRight);
+    // Bu kart zaten oylanmissa (bkz. Poll.isVoted) yeni bir oy KAYDEDILMEZ -
+    // kullanici sadece sonuclari gorup bir sonraki karta geciyor demektir.
+    final option = poll.isVoted ? null : _resolveOption(poll, isRight);
 
     setState(() {
       _index++;
@@ -322,8 +324,11 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
       // Geri al butonu ag istegini beklemeden hemen aktiflessin; oy kaydi
       // basarisiz olsa bile geri alma islemi zararsizdir (silinecek oy yoksa
       // sadece kart geri getirilir). Yigina eklenerek art arda geri alma
-      // (birden fazla kart) desteklenir.
-      _voteHistory.add(_VoteHistoryEntry(poll: poll, wasRight: isRight));
+      // (birden fazla kart) desteklenir. Zaten oylanmis bir kart icin geri
+      // alinacak yeni bir oy olmadigindan gecmise eklenmiyor.
+      if (!poll.isVoted) {
+        _voteHistory.add(_VoteHistoryEntry(poll: poll, wasRight: isRight));
+      }
     });
 
     if (option == null) return;
@@ -511,9 +516,33 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
   /// Alt buton cubugu: Geri Al (beyaz/gri) / A (mercan cerceveli) /
   /// B (mavi cerceveli) / Favori (dolu nane yesili kalp). Tekli (Evet/Hayir)
   /// anketlerde A/B yerine X/Check ikonlari kullanilir.
+  ///
+  /// Kart zaten oylanmissa (Poll.isVoted): standart A/B oylama butonlari
+  /// tamamen gizlenir, yerine animasyonlu sonuc cubuklari gelir - kullanici
+  /// tekrar oy veremez, sadece sonuclari gorur.
   Widget _buildActionBar(Poll poll) {
     final isFavorited = _favoritedPollIds.contains(poll.id);
     final isAb = poll.pollType == 'ab';
+
+    if (poll.isVoted) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 20),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(child: PollResultBars(poll: poll)),
+            const SizedBox(width: 14),
+            _ActionButton(
+              icon: isFavorited ? Icons.favorite : Icons.favorite_border,
+              backgroundColor: AppTheme.mint,
+              iconColor: Colors.white,
+              size: 54,
+              onTap: () => _toggleFavorite(poll.id),
+            ),
+          ],
+        ),
+      );
+    }
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 12),
@@ -708,7 +737,10 @@ class _PollCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tintOpacity = (dragOffset.dx.abs() / 260).clamp(0.0, 0.25);
+    // Zaten oylanmis kartlarda surukleme bir oy yonu anlamina gelmedigi icin
+    // (bkz. Poll.isVoted) renkli yon ipucu (tint) gosterilmez.
+    final tintOpacity =
+        poll.isVoted ? 0.0 : (dragOffset.dx.abs() / 260).clamp(0.0, 0.25);
     final tintColor = dragOffset.dx > 0 ? AppTheme.actionSky : AppTheme.actionCoral;
 
     return Container(
@@ -770,6 +802,27 @@ class _PollCard extends StatelessWidget {
               style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 14, color: AppTheme.slate900),
             ),
           ),
+          if (poll.isVoted) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                gradient: const LinearGradient(colors: [AppTheme.coral, Color(0xFF8B5CF6)]),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.check_circle, size: 12, color: Colors.white),
+                  const SizedBox(width: 4),
+                  Text(
+                    'Oyladın',
+                    style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.white),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
           Text(
             formatRelativeTime(poll.createdAt),
             style: GoogleFonts.inter(fontSize: 12, color: Colors.grey.shade500, fontWeight: FontWeight.w400),
@@ -888,4 +941,160 @@ class _PollCard extends StatelessWidget {
     if (url == null) return Container(color: Colors.grey.shade300);
     return Image.network(url, fit: BoxFit.cover, width: double.infinity);
   }
+}
+
+/// Zaten oylanmis bir anket kartinin altinda, standart A/B oylama
+/// butonlarinin YERINE gosterilen premium sonuc gorunumu: iki yan yana
+/// animasyonlu ilerleme cubugu (A = mercan, B = mor gradyan) + altta
+/// toplam oy sayisi. Sonuclar get_poll_results RPC'sinden (pollResultsProvider)
+/// canli olarak cekilir.
+class PollResultBars extends ConsumerWidget {
+  const PollResultBars({super.key, required this.poll});
+
+  final Poll poll;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final resultsAsync = ref.watch(pollResultsProvider(poll.id));
+    final isAb = poll.pollType == 'ab';
+    final optionLeft = isAb ? poll.optionA : poll.optionYes;
+    final optionRight = isAb ? poll.optionB : poll.optionNo;
+
+    return resultsAsync.when(
+      data: (results) {
+        final leftResult = optionLeft != null ? results[optionLeft.id] : null;
+        final rightResult = optionRight != null ? results[optionRight.id] : null;
+        final leftPercent = (leftResult?['vote_percentage'] as num?)?.toDouble() ?? 0;
+        final rightPercent = (rightResult?['vote_percentage'] as num?)?.toDouble() ?? 0;
+        final totalVotes = ((leftResult?['vote_count'] as num?) ?? 0).toInt() +
+            ((rightResult?['vote_count'] as num?) ?? 0).toInt();
+
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: _AnimatedResultBar(
+                    percent: leftPercent,
+                    color: AppTheme.actionCoral,
+                    isChosen: poll.votedOptionId != null && poll.votedOptionId == optionLeft?.id,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _AnimatedResultBar(
+                    percent: rightPercent,
+                    color: const Color(0xFF8B5CF6),
+                    isChosen: poll.votedOptionId != null && poll.votedOptionId == optionRight?.id,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 7),
+            Text(
+              'Toplam ${_formatVoteCount(totalVotes)} Oy',
+              style: GoogleFonts.inter(fontSize: 11.5, color: Colors.grey.shade500, fontWeight: FontWeight.w500),
+            ),
+          ],
+        );
+      },
+      loading: () => const SizedBox(
+        height: 46,
+        child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+      ),
+      error: (_, __) => const SizedBox.shrink(),
+    );
+  }
+}
+
+/// Tek bir sonuc cubugu: buzlu cam (frosted glass) zemin uzerinde, ekran
+/// acildiginda yumusak bir egriyle (Curves.easeOutCubic) 0'dan gercek
+/// yuzdeye dolan gradyanli bir dolgu. Kullanicinin secimi bu cubuktaysa
+/// (isChosen) ince renkli bir cerceve ile vurgulanir.
+class _AnimatedResultBar extends StatelessWidget {
+  const _AnimatedResultBar({
+    required this.percent,
+    required this.color,
+    required this.isChosen,
+  });
+
+  final double percent; // 0-100
+  final Color color;
+  final bool isChosen;
+
+  @override
+  Widget build(BuildContext context) {
+    final clampedPercent = percent.clamp(0.0, 100.0);
+
+    return Container(
+      height: 46,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: AppTheme.softShadowSmall,
+        border: isChosen ? Border.all(color: color, width: 2) : null,
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            // Buzlu cam / cok acik seffaf gri zemin.
+            BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+              child: Container(color: Colors.grey.shade200.withOpacity(0.55)),
+            ),
+            // Oy oranina gore, uygulamanin ana gradyan renkleriyle dolan kisim.
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: clampedPercent / 100),
+              duration: const Duration(milliseconds: 900),
+              curve: Curves.easeOutCubic,
+              builder: (context, value, _) {
+                return FractionallySizedBox(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: value,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                        colors: [color.withOpacity(0.85), color],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+            // Yuzde metni: dolgu >= %50 iken beyaz (renkli zemin uzerinde),
+            // aksi halde koyu (buzlu cam zemin uzerinde) - her durumda okunakli.
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: clampedPercent),
+              duration: const Duration(milliseconds: 900),
+              curve: Curves.easeOutCubic,
+              builder: (context, value, _) => Text(
+                '%${value.round()}',
+                style: GoogleFonts.poppins(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 15,
+                  color: value >= 50 ? Colors.white : AppTheme.slate900,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "1.240" gibi Turkce nokta-ayracli bin gruplarina bolunmus sayi metni uretir.
+String _formatVoteCount(int count) {
+  final digits = count.toString();
+  final buffer = StringBuffer();
+  for (var i = 0; i < digits.length; i++) {
+    final remaining = digits.length - i;
+    if (i > 0 && remaining % 3 == 0) buffer.write('.');
+    buffer.write(digits[i]);
+  }
+  return buffer.toString();
 }

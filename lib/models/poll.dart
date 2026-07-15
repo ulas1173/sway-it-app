@@ -32,6 +32,17 @@ class Poll {
   final String? authorUsername;
   final List<PollOption> options;
 
+  /// Bu kullanicinin bu ankete daha once oy verip vermedigi. Varsayilan
+  /// olarak false'tur; sadece swipe (Sway) akisinda, kullanici zaten
+  /// oylanmis bir ankete Kesfet/Takip gridinden dokundugunda true olarak
+  /// isaretlenir - boylece kart, oylama butonlari yerine sonuc cubuklarini
+  /// gosterir (bkz. fetchCategoryScopedSwipeFeed).
+  final bool isVoted;
+
+  /// isVoted true ise, kullanicinin sectigi secenegin id'si (hangi cubugun
+  /// "senin secimin" oldugunu vurgulamak icin kullanilir).
+  final String? votedOptionId;
+
   const Poll({
     required this.id,
     required this.authorId,
@@ -44,6 +55,8 @@ class Poll {
     required this.createdAt,
     required this.options,
     this.authorUsername,
+    this.isVoted = false,
+    this.votedOptionId,
   });
 
   /// Anket sonuclanmis mi? (suresi dolmus VEYA sahibi erken kapatmis)
@@ -65,6 +78,8 @@ class Poll {
     Map<String, dynamic> json,
     List<PollOption> options, {
     String? authorUsername,
+    bool isVoted = false,
+    String? votedOptionId,
   }) =>
       Poll(
         id: json['id'] as String,
@@ -78,6 +93,8 @@ class Poll {
         createdAt: DateTime.parse(json['created_at'] as String),
         authorUsername: authorUsername,
         options: options,
+        isVoted: isVoted,
+        votedOptionId: votedOptionId,
       );
 }
 
