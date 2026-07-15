@@ -40,42 +40,69 @@ class PollRepository {
 
     final pollId = pollRow['id'] as String;
 
-    if (pollType == 'single') {
-      // Tekli ankette tek gorsel var, ama votes.option_id bir poll_option
-      // satirina referans vermek zorunda. Bu yuzden hem YES hem NO satirini
-      // AYNI gorselle olusturuyoruz - kullaniciya gorsel bir kez sorulur,
-      // ama "evet" ya da "hayir" oyunun referans verecegi bir satir her
-      // zaman hazir olur.
-      final file = optionImages['YES']!;
-      final imageUrl = await _uploadOptionImage(userId, pollId, 'single', file);
+    // KRITIK DUZELTME: secenek gorselleri yuklenirken (ag hatasi, dosya cok
+    // buyuk vb.) herhangi bir adim basarisiz olursa, az once eklenen polls
+    // satiri "hayalet" (secenek(ler)i eksik) sekilde veritabaninda kalirdi -
+    // bu da feed sorgularinda (get_swipe_feed, homeFeedProvider) seceneksiz/
+    // yarim bir anketin gorunmesine yol acabilirdi. Simdi herhangi bir adim
+    // basarisiz olursa, olusturulan polls satirini geri siliyoruz (best-effort
+    // rollback) ve orijinal hatayi tekrar firlatiyoruz.
+    try {
+      if (pollType == 'single') {
+        // Tekli ankette tek gorsel var, ama votes.option_id bir poll_option
+        // satirina referans vermek zorunda. Bu yuzden hem YES hem NO satirini
+        // AYNI gorselle olusturuyoruz - kullaniciya gorsel bir kez sorulur,
+        // ama "evet" ya da "hayir" oyunun referans verecegi bir satir her
+        // zaman hazir olur.
+        final file = optionImages['YES']!;
+        final imageUrl = await _uploadOptionImage(userId, pollId, 'single', file);
 
-      await _client.from('poll_options').insert([
-        {
+        await _client.from('poll_options').insert([
+          {
+            'poll_id': pollId,
+            'option_key': 'YES',
+            'label': optionLabels?['YES'],
+            'image_url': imageUrl,
+          },
+          {
+            'poll_id': pollId,
+            'option_key': 'NO',
+            'label': optionLabels?['NO'],
+            'image_url': imageUrl,
+          },
+        ]);
+        return;
+      }
+
+      for (final entry in optionImages.entries) {
+        final optionKey = entry.key;
+        final imageUrl = await _uploadOptionImage(userId, pollId, optionKey, entry.value);
+
+        await _client.from('poll_options').insert({
           'poll_id': pollId,
-          'option_key': 'YES',
-          'label': optionLabels?['YES'],
+          'option_key': optionKey,
+          'label': optionLabels?[optionKey],
           'image_url': imageUrl,
-        },
-        {
-          'poll_id': pollId,
-          'option_key': 'NO',
-          'label': optionLabels?['NO'],
-          'image_url': imageUrl,
-        },
-      ]);
-      return;
+        });
+      }
+    } catch (e) {
+      await _rollbackPoll(pollId);
+      rethrow;
     }
+  }
 
-    for (final entry in optionImages.entries) {
-      final optionKey = entry.key;
-      final imageUrl = await _uploadOptionImage(userId, pollId, optionKey, entry.value);
-
-      await _client.from('poll_options').insert({
-        'poll_id': pollId,
-        'option_key': optionKey,
-        'label': optionLabels?[optionKey],
-        'image_url': imageUrl,
-      });
+  /// createPoll() sirasinda gorsel yukleme/secenek ekleme adimlarindan biri
+  /// basarisiz olursa cagrilir. polls satirini silmek, `on delete cascade`
+  /// sayesinde o ana kadar eklenmis olabilecek poll_options satirlarini da
+  /// otomatik temizler. Bu best-effort bir temizliktir: silme islemi de
+  /// basarisiz olursa (ornegin ag baglantisi tamamen kesildiyse) sessizce
+  /// yutulur - kullaniciya asil (orijinal) hata gosterilmesi daha onemlidir.
+  Future<void> _rollbackPoll(String pollId) async {
+    try {
+      await _client.from('polls').delete().eq('id', pollId);
+    } catch (_) {
+      // Best-effort: temizlik basarisiz olsa da orijinal hata kullaniciya
+      // dogru sekilde iletilsin diye burada yeni bir hata firlatilmiyor.
     }
   }
 

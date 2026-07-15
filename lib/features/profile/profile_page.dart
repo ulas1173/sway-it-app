@@ -5,7 +5,6 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../core/auth/auth_providers.dart';
 import '../../core/profile/follow_repository.dart';
 import '../../core/profile/profile_providers.dart';
-import '../../core/profile/profile_repository.dart';
 import '../../core/supabase/supabase_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_widgets.dart';
@@ -13,6 +12,7 @@ import '../../core/theme/theme_mode_provider.dart';
 import '../../models/poll.dart';
 import '../preferences/category_preferences_page.dart';
 import 'edit_profile_page.dart';
+import 'follow_list_page.dart';
 
 /// Instagram tarzi profil ekrani: ust kisimda avatar + istatistikler,
 /// altinda ikon sekmeler (Sway'lerim / Swaylediklerim / Favorilerim) ve
@@ -34,7 +34,7 @@ class ProfilePage extends ConsumerWidget {
         title: usernameAsync.when(
           data: (name) => Text('@$name'),
           loading: () => const Text('Profil'),
-          error: (_, __) => const Text('Profil'),
+          error: (_, _) => const Text('Profil'),
         ),
         actions: isOwnProfile
             ? [
@@ -115,11 +115,13 @@ class _ProfileTabs extends ConsumerWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: Colors.white,
-                  border: Border.all(color: scheme.primary.withOpacity(0.16), width: 1.5),
+                  border: Border.all(color: scheme.primary.withValues(alpha: 0.16), width: 1.5),
                   boxShadow: AppTheme.softShadowSmall,
                 ),
                 child: UserAvatar(userId: userId, radius: 36),
               ),
+              const SizedBox(height: 12),
+              _FollowStatsRow(userId: userId),
               const SizedBox(height: 12),
               if (isOwnProfile)
                 OutlinedButton.icon(
@@ -142,23 +144,11 @@ class _ProfileTabs extends ConsumerWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    _StatCounter(
-                      label: "Sway'lerim",
-                      value: createdCount,
-                      onTap: () => tabController.animateTo(0),
-                    ),
+                    _StatCounter(label: "Sway'lerim", value: createdCount),
                     _StatDivider(),
-                    _StatCounter(
-                      label: 'Swaylediklerim',
-                      value: votedCount,
-                      onTap: () => tabController.animateTo(1),
-                    ),
+                    _StatCounter(label: 'Swaylediklerim', value: votedCount),
                     _StatDivider(),
-                    _StatCounter(
-                      label: 'Favorilerim',
-                      value: favCount,
-                      onTap: () => tabController.animateTo(2),
-                    ),
+                    _StatCounter(label: 'Favorilerim', value: favCount),
                   ],
                 ),
               ),
@@ -220,12 +210,24 @@ class _FollowButtonState extends ConsumerState<_FollowButton> {
     if (_isFollowing == null) return;
     setState(() => _isBusy = true);
     try {
+      final currentUserId = supabase.auth.currentUser?.id;
       if (_isFollowing!) {
         await ref.read(followRepositoryProvider).unfollow(widget.userId);
       } else {
         await ref.read(followRepositoryProvider).follow(widget.userId);
       }
       if (mounted) setState(() => _isFollowing = !_isFollowing!);
+
+      // KRITIK DUZELTME: Takipci/Takip Edilen sayaclari (followersCountProvider/
+      // followingCountProvider) 'follows' tablosunu realtime olarak izliyor,
+      // ancak websocket yayini ag gecikmesine bagli olarak biraz geriden
+      // gelebilir (bkz. walletBalanceProvider icin ayni sorunun cozumu -
+      // swipe_feed_page.dart). Islem basariyla tamamlaninca HEM hedef
+      // kullanicinin takipci sayisini HEM kendi takip edilen sayimizi burada
+      // da gecersiz kilarak, realtime yayini beklemeden aninda taze deger
+      // gosterilmesini garantiliyoruz.
+      ref.invalidate(followersCountProvider(widget.userId));
+      if (currentUserId != null) ref.invalidate(followingCountProvider(currentUserId));
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('İşlem başarısız: $e')));
@@ -253,10 +255,49 @@ class _FollowButtonState extends ConsumerState<_FollowButton> {
   }
 }
 
-/// Ustteki istatistik sayaci (ornegin "12 Sway'lerim"), dokununca ilgili
-/// sekmeye atlar - Instagram'daki gonderi/takipci sayaçlarina benzer.
-class _StatCounter extends StatelessWidget {
-  const _StatCounter({required this.label, required this.value, required this.onTap});
+/// Instagram tarzi Takipci / Takip Edilen sayaclari: dokununca ilgili
+/// listeyi acar. Sayilar followersCountProvider/followingCountProvider
+/// uzerinden canli (realtime) izlenir - CoinBalanceChip'teki bakiye
+/// sayaciyla ayni desen (bkz. follow_repository.dart).
+class _FollowStatsRow extends ConsumerWidget {
+  const _FollowStatsRow({required this.userId});
+
+  final String userId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final followersAsync = ref.watch(followersCountProvider(userId));
+    final followingAsync = ref.watch(followingCountProvider(userId));
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        _FollowStatCounter(
+          label: 'Takipçi',
+          value: followersAsync.valueOrNull,
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => FollowListPage(userId: userId, mode: FollowListMode.followers),
+            ),
+          ),
+        ),
+        const SizedBox(width: 28),
+        _FollowStatCounter(
+          label: 'Takip Edilen',
+          value: followingAsync.valueOrNull,
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => FollowListPage(userId: userId, mode: FollowListMode.following),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _FollowStatCounter extends StatelessWidget {
+  const _FollowStatCounter({required this.label, required this.value, required this.onTap});
 
   final String label;
   final int? value;
@@ -264,26 +305,57 @@ class _StatCounter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: Column(
+          children: [
+            Text(
+              '${value ?? '–'}',
+              style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w600, color: AppTheme.slate900),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: GoogleFonts.inter(fontSize: 12, color: Colors.grey.shade500, fontWeight: FontWeight.w500),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Ustteki istatistik sayaci (ornegin "12 Sway'lerim") - SADECE bilgi
+/// amaclidir, tiklanamaz. Sekme degistirme yalnizca alttaki gercek
+/// sekmelerden (_ProfileTabSelector) yapilir; bu ikisi eskiden karistirilarak
+/// bu sayaca dokununca da sekme degisiyordu, artik sadece goruntuleme.
+class _StatCounter extends StatelessWidget {
+  const _StatCounter({required this.label, required this.value});
+
+  final String label;
+  final int? value;
+
+  @override
+  Widget build(BuildContext context) {
     return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          child: Column(
-            children: [
-              Text(
-                '${value ?? '–'}',
-                style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.w600, color: AppTheme.slate900),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                style: GoogleFonts.inter(fontSize: 11, color: Colors.grey.shade500, fontWeight: FontWeight.w500),
-              ),
-            ],
-          ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        child: Column(
+          children: [
+            Text(
+              '${value ?? '–'}',
+              style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.w600, color: AppTheme.slate900),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: GoogleFonts.inter(fontSize: 11, color: Colors.grey.shade500, fontWeight: FontWeight.w500),
+            ),
+          ],
         ),
       ),
     );
@@ -364,7 +436,12 @@ class _ProfileTabSelectorState extends State<_ProfileTabSelector> {
                 AnimatedAlign(
                   duration: const Duration(milliseconds: 250),
                   curve: Curves.easeOutCubic,
-                  alignment: Alignment(-1 + selectedIndex * (2 / (_segments.length - 1)), 0),
+                  alignment: Alignment(
+                    -1 +
+                        selectedIndex *
+                            (_segments.length > 1 ? 2 / (_segments.length - 1) : 0),
+                    0,
+                  ),
                   child: Container(
                     width: segmentWidth,
                     height: double.infinity,
@@ -518,7 +595,7 @@ class _PollGridItem extends ConsumerWidget {
               right: 4,
               child: Container(
                 padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(color: Colors.black.withOpacity(0.45), shape: BoxShape.circle),
+                decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.45), shape: BoxShape.circle),
                 child: const Icon(Icons.compare_arrows, size: 12, color: Colors.white),
               ),
             ),
@@ -528,7 +605,7 @@ class _PollGridItem extends ConsumerWidget {
             child: resultsAsync.when(
               data: (results) => _buildBadge(results),
               loading: () => const SizedBox.shrink(),
-              error: (_, __) => const SizedBox.shrink(),
+              error: (_, _) => const SizedBox.shrink(),
             ),
           ),
         ],
@@ -627,7 +704,7 @@ class _PollPreviewSheet extends ConsumerWidget {
                 }).toList(),
               ),
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (_, __) => const Text('Sonuçlar yüklenemedi'),
+              error: (_, _) => const Text('Sonuçlar yüklenemedi'),
             ),
           ],
         ),

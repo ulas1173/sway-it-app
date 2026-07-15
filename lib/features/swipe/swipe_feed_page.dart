@@ -12,6 +12,7 @@ import '../../core/profile/profile_providers.dart';
 import '../../core/supabase/supabase_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_widgets.dart';
+import '../../core/wallet/wallet_providers.dart';
 import '../../models/poll.dart';
 import '../profile/profile_page.dart';
 
@@ -188,6 +189,14 @@ class _SwipeBody extends ConsumerWidget {
         // zaten gorunuyorsa, oradaki onbellek gecersiz kilinmadan oy
         // basariyla kaydedilse bile eski sayi/yuzde gosterilmeye devam eder.
         ref.invalidate(pollResultsProvider(poll.id));
+        // KRITIK DUZELTME: SwayCoin bakiyesi walletBalanceProvider uzerinden
+        // Supabase Realtime (websocket) yayiniyla guncelleniyor; bu yayin
+        // veritabani islemine göre gecikmeli gelebilir ve kullanici bir
+        // sure eski bakiyeyi gormeye devam eder. Oy basariyla kaydedildiginde
+        // (odul trigger'i ayni transaction icinde calisip bakiyeyi zaten
+        // guncellemis olur) bakiyeyi burada da gecersiz kilarak, realtime
+        // yayini beklemeden taze deger cekilmesini garantiliyoruz.
+        ref.invalidate(walletBalanceProvider);
       },
       onUndo: (pollId) async {
         await ref.read(voteRepositoryProvider).undoVote(pollId: pollId);
@@ -195,6 +204,9 @@ class _SwipeBody extends ConsumerWidget {
         // gecersiz kil - aksi halde geri alinan oy hala sayima dahilmis
         // gibi gorunmeye devam edebilir.
         ref.invalidate(pollResultsProvider(pollId));
+        // Geri alma da coin odulunu (-1) ters trigger ile aninda geri alir;
+        // ayni nedenle bakiyeyi burada da gecersiz kilip senkron gosteriyoruz.
+        ref.invalidate(walletBalanceProvider);
       },
       onToggleFavorite: (pollId, isFavorited) async {
         if (isFavorited) {
@@ -641,12 +653,12 @@ class _ActionButton extends StatelessWidget {
             ? LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [backgroundColor, backgroundColor.withOpacity(0.78)],
+                colors: [backgroundColor, backgroundColor.withValues(alpha: 0.78)],
               )
             : null,
         color: isEnabled ? null : Colors.grey.shade200,
         boxShadow: isEnabled
-            ? [BoxShadow(color: backgroundColor.withOpacity(0.28), blurRadius: 22, offset: const Offset(0, 8))]
+            ? [BoxShadow(color: backgroundColor.withValues(alpha: 0.28), blurRadius: 22, offset: const Offset(0, 8))]
             : AppTheme.softShadowSmall,
       ),
       child: Material(
@@ -689,7 +701,7 @@ class _OutlinedActionButton extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Colors.white, effectiveColor.withOpacity(0.05)],
+          colors: [Colors.white, effectiveColor.withValues(alpha: 0.05)],
         ),
         border: Border.all(color: effectiveColor, width: 1.6),
         boxShadow: AppTheme.softShadowSmall,
@@ -726,7 +738,7 @@ class _LetterButton extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Colors.white, color.withOpacity(0.06)],
+          colors: [Colors.white, color.withValues(alpha: 0.06)],
         ),
         border: Border.all(color: color, width: 1.8),
         boxShadow: AppTheme.softShadow,
@@ -828,7 +840,7 @@ class _PollCard extends StatelessWidget {
             ],
           ),
           IgnorePointer(
-            child: Container(color: tintColor.withOpacity(tintOpacity)),
+            child: Container(color: tintColor.withValues(alpha: tintOpacity)),
           ),
         ],
       ),
@@ -852,7 +864,7 @@ class _PollCard extends StatelessWidget {
                 ? UserAvatar(userId: poll.authorId, radius: 16)
                 : CircleAvatar(
                     radius: 16,
-                    backgroundColor: AppTheme.coral.withOpacity(0.12),
+                    backgroundColor: AppTheme.coral.withValues(alpha: 0.12),
                     child: Icon(Icons.person, size: 17, color: AppTheme.coral),
                   ),
           ),
@@ -964,9 +976,9 @@ class _PollCard extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
           decoration: BoxDecoration(
-            color: Colors.black.withOpacity(0.22),
+            color: Colors.black.withValues(alpha: 0.22),
             borderRadius: BorderRadius.circular(30),
-            border: Border.all(color: Colors.white.withOpacity(0.28), width: 1),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.28), width: 1),
             boxShadow: AppTheme.softShadowSmall,
           ),
           child: Row(
@@ -980,7 +992,7 @@ class _PollCard extends StatelessWidget {
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [color, color.withOpacity(0.75)],
+                    colors: [color, color.withValues(alpha: 0.75)],
                   ),
                 ),
                 alignment: Alignment.center,
@@ -1067,7 +1079,7 @@ class PollResultBars extends ConsumerWidget {
         height: 46,
         child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
       ),
-      error: (_, __) => const SizedBox.shrink(),
+      error: (_, _) => const SizedBox.shrink(),
     );
   }
 }
@@ -1106,7 +1118,7 @@ class _AnimatedResultBar extends StatelessWidget {
             // Buzlu cam / cok acik seffaf gri zemin.
             BackdropFilter(
               filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-              child: Container(color: Colors.grey.shade200.withOpacity(0.55)),
+              child: Container(color: Colors.grey.shade200.withValues(alpha: 0.55)),
             ),
             // Oy oranina gore, uygulamanin ana gradyan renkleriyle dolan kisim.
             TweenAnimationBuilder<double>(
@@ -1122,7 +1134,7 @@ class _AnimatedResultBar extends StatelessWidget {
                       gradient: LinearGradient(
                         begin: Alignment.centerLeft,
                         end: Alignment.centerRight,
-                        colors: [color.withOpacity(0.85), color],
+                        colors: [color.withValues(alpha: 0.85), color],
                       ),
                     ),
                   ),

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'app_theme.dart';
+import '../../models/profile.dart';
 import '../profile/profile_providers.dart';
 import '../wallet/wallet_providers.dart';
 
@@ -29,8 +30,8 @@ class VsBadge extends StatelessWidget {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: Colors.white.withOpacity(0.55),
-              border: Border.all(color: Colors.white.withOpacity(0.6), width: 1),
+              color: Colors.white.withValues(alpha: 0.55),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.6), width: 1),
             ),
             child: Text(
               'VS',
@@ -74,9 +75,9 @@ class GlassCard extends StatelessWidget {
         child: Container(
           padding: padding,
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(opacity),
+            color: Colors.white.withValues(alpha: opacity),
             borderRadius: BorderRadius.circular(borderRadius),
-            border: Border.all(color: Colors.white.withOpacity(0.3)),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
           ),
           child: child,
         ),
@@ -133,7 +134,7 @@ class CoinBalanceChip extends ConsumerWidget {
                   height: 11,
                   child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.amber),
                 ),
-                error: (_, __) => const Icon(Icons.error_outline, size: 13, color: AppTheme.slate900),
+                error: (_, _) => const Icon(Icons.error_outline, size: 13, color: AppTheme.slate900),
               ),
             ],
           ),
@@ -166,7 +167,7 @@ class UserAvatar extends ConsumerWidget {
 
     return CircleAvatar(
       radius: radius,
-      backgroundColor: scheme.primary.withOpacity(0.15),
+      backgroundColor: scheme.primary.withValues(alpha: 0.15),
       backgroundImage: avatarUrl != null ? NetworkImage(avatarUrl) : null,
       child: avatarUrl == null
           ? Icon(Icons.person, size: resolvedIconSize, color: scheme.primary)
@@ -198,6 +199,28 @@ class SwayLogo extends StatelessWidget {
       ),
       alignment: Alignment.center,
       child: Icon(Icons.trending_up_rounded, color: Colors.white, size: size * 0.62),
+    );
+  }
+}
+
+/// Bir kullaniciyi tek satirda temsil eden ortak satir: avatar + kullanici
+/// adi. Arama sonuclarinda ve Takipci/Takip Edilen listelerinde AYNI
+/// gorunumu paylasir - kod tekrarini onlemek icin burada tek yerden yonetilir.
+class ProfileListTile extends StatelessWidget {
+  const ProfileListTile({super.key, required this.profile, required this.onTap});
+
+  final Profile profile;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      onTap: onTap,
+      leading: UserAvatar(userId: profile.id, radius: 20),
+      title: Text(
+        profile.username,
+        style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 14, color: AppTheme.slate900),
+      ),
     );
   }
 }

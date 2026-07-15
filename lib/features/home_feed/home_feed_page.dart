@@ -13,6 +13,7 @@ import '../../models/category.dart';
 import '../../models/poll.dart';
 import '../profile/profile_page.dart';
 import '../swipe/swipe_feed_page.dart';
+import 'search_page.dart';
 
 /// Kesif ekrani: "Tumu" + kategori sekmeleri, 2 sutunlu grid. Bir kareye
 /// dokununca TAM EKRAN Sway (swipe) ekranina gecilir; o kategoriden diger
@@ -43,6 +44,13 @@ class HomeFeedPage extends ConsumerWidget {
               ],
             ),
             actions: [
+              IconButton(
+                icon: const Icon(Icons.search, size: 22),
+                tooltip: 'Kullanıcı veya anket ara',
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const SearchPage()),
+                ),
+              ),
               Padding(
                 padding: const EdgeInsets.only(right: 14),
                 child: GestureDetector(
@@ -135,7 +143,7 @@ class _CategoryChipsBar extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         itemCount: labels.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
           final isSelected = controller.index == index;
           return GestureDetector(
@@ -155,7 +163,7 @@ class _CategoryChipsBar extends StatelessWidget {
                 color: isSelected ? null : const Color(0xFFEDEFF4),
                 borderRadius: BorderRadius.circular(20),
                 boxShadow: isSelected
-                    ? [BoxShadow(color: AppTheme.coral.withOpacity(0.28), blurRadius: 16, offset: const Offset(0, 6))]
+                    ? [BoxShadow(color: AppTheme.coral.withValues(alpha: 0.28), blurRadius: 16, offset: const Offset(0, 6))]
                     : null,
               ),
               alignment: Alignment.center,
@@ -257,9 +265,9 @@ class _GridPollCard extends StatelessWidget {
                       child: Container(
                         padding: const EdgeInsets.all(5),
                         decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(0.32),
+                          color: Colors.black.withValues(alpha: 0.32),
                           shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white.withOpacity(0.3)),
+                          border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
                         ),
                         child: const Icon(Icons.compare_arrows, size: 14, color: Colors.white),
                       ),

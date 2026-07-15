@@ -71,6 +71,8 @@ class _SignUpPageState extends ConsumerState<SignUpPage> {
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
   bool _isLoading = false;
+  bool _obscurePassword = true;
+  bool _obscureConfirmPassword = true;
   String? _errorMessage;
 
   // Sifre alaninin altindaki yardimci metni SADECE karsilanmayan kurallar
@@ -256,8 +258,19 @@ class _SignUpPageState extends ConsumerState<SignUpPage> {
                                 icon: Icons.lock_outline,
                                 helper: helperText,
                                 helperMaxLines: unmetRequirements.length + 1,
+                                suffix: IconButton(
+                                  icon: Icon(
+                                    _obscurePassword
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined,
+                                    color: Colors.white54,
+                                    size: 20,
+                                  ),
+                                  onPressed: () =>
+                                      setState(() => _obscurePassword = !_obscurePassword),
+                                ),
                               ),
-                              obscureText: true,
+                              obscureText: _obscurePassword,
                               validator: (v) => _validatePassword(v),
                             );
                           }),
@@ -265,8 +278,22 @@ class _SignUpPageState extends ConsumerState<SignUpPage> {
                           TextFormField(
                             controller: _confirmPasswordController,
                             style: const TextStyle(color: Colors.white),
-                            decoration: _fieldDecoration('Şifreyi onayla', icon: Icons.lock_reset),
-                            obscureText: true,
+                            decoration: _fieldDecoration(
+                              'Şifreyi onayla',
+                              icon: Icons.lock_reset,
+                              suffix: IconButton(
+                                icon: Icon(
+                                  _obscureConfirmPassword
+                                      ? Icons.visibility_outlined
+                                      : Icons.visibility_off_outlined,
+                                  color: Colors.white54,
+                                  size: 20,
+                                ),
+                                onPressed: () => setState(
+                                    () => _obscureConfirmPassword = !_obscureConfirmPassword),
+                              ),
+                            ),
+                            obscureText: _obscureConfirmPassword,
                             validator: (v) =>
                                 (v != _passwordController.text) ? 'Şifreler uyuşmuyor' : null,
                           ),
@@ -345,11 +372,13 @@ class _SignUpPageState extends ConsumerState<SignUpPage> {
     required IconData icon,
     String? helper,
     int? helperMaxLines,
+    Widget? suffix,
   }) =>
       InputDecoration(
         labelText: label,
         labelStyle: const TextStyle(color: Colors.white54, fontSize: 13),
         prefixIcon: Icon(icon, color: Colors.white54, size: 20),
+        suffixIcon: suffix,
         helperText: helper,
         helperMaxLines: helperMaxLines,
         helperStyle: const TextStyle(color: Colors.white38, fontSize: 11),
