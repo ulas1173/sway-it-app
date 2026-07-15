@@ -10,8 +10,10 @@ import '../profile/profile_providers.dart';
 import '../wallet/wallet_providers.dart';
 
 /// A/B karşılaştırma kartlarında iki görsel arasında görünen dairesel "VS"
-/// rozeti: buzlu cam (frosted glass) efektli, yarı saydam beyaz zemin,
-/// ince bir kenarlık ve çok yumuşak/geniş yayılımlı bir gölge.
+/// rozeti: buzlu cam (frosted glass) efektli. Aydınlık modda yarı saydam
+/// beyaz zemin; koyu modda (görsellerin üzerinde "düz gri daire" gibi
+/// görünmemesi için) yarı saydam SİYAH zemin + beyaz kenarlık + saf beyaz,
+/// kalın, hafif gölgeli metin - Apple tarzı gerçek bir cam yapısı.
 class VsBadge extends StatelessWidget {
   const VsBadge({super.key, this.size = 44});
 
@@ -19,28 +21,32 @@ class VsBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: AppTheme.softShadowSmall),
-      child: ClipOval(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-          child: Container(
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: Colors.white.withValues(alpha: 0.55),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.6), width: 1),
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(size / 2),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+        child: Container(
+          width: size,
+          height: size,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: isDark ? Colors.black.withValues(alpha: 0.4) : Colors.white.withValues(alpha: 0.4),
+            border: Border.all(
+              color: isDark ? Colors.white.withValues(alpha: 0.5) : Colors.black.withValues(alpha: 0.2),
+              width: 1.5,
             ),
-            child: Text(
-              'VS',
-              style: GoogleFonts.inter(
-                color: const Color(0xFF7C8698),
-                fontWeight: FontWeight.w700,
-                fontSize: size * 0.32,
-                letterSpacing: 0.4,
-              ),
+            boxShadow: AppTheme.softShadowSmall,
+          ),
+          child: Text(
+            'VS',
+            style: TextStyle(
+              color: isDark ? Colors.white : Colors.black87,
+              fontWeight: FontWeight.bold,
+              fontSize: 16,
+              shadows: isDark ? const [Shadow(color: Colors.black54, blurRadius: 4)] : null,
             ),
           ),
         ),

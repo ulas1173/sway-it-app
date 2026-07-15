@@ -143,6 +143,13 @@ class ProfileRepository {
   }
 
   /// "Favoriler" sekmesi: kullanicinin favorilerine ekledigi anketler.
+  /// Bu anketlerden bazilarina kullanici ZATEN oy vermis olabilir (favorileme
+  /// ve oylama birbirinden bagimsiz eylemlerdir) - bu yuzden donen Poll
+  /// nesnelerine kullanicinin oyu (varsa) isVoted/votedOptionId olarak
+  /// isleniyor. Boylece PollPreviewCard/PollResultBars, "Swaylediklerim"
+  /// sekmesindeki AYNI mantikla dogru vurguyu ve "Swayledin" rozetini
+  /// otomatik olarak gosterir - ayrica bir highlightOptionId aktarmaya
+  /// gerek kalmaz.
   Future<List<Poll>> getFavoritedPolls(String userId) async {
     final favRows = await supabase
         .from('poll_favorites')
@@ -155,7 +162,31 @@ class ProfileRepository {
 
     final pollRows =
         await supabase.from('polls').select('*, poll_options(*)').inFilter('id', pollIds);
-    return _parsePollsWithOptions(pollRows as List);
+    final polls = _parsePollsWithOptions(pollRows as List);
+
+    final myVotes = await _fetchMyVotes(userId, pollIds);
+    return polls.map((p) {
+      final votedOptionId = myVotes[p.id];
+      return votedOptionId != null
+          ? p.copyWithVote(isVoted: true, votedOptionId: votedOptionId)
+          : p;
+    }).toList();
+  }
+
+  /// Belirtilen kullanicinin, verilen anket id'lerine daha once verdigi
+  /// oylari (poll_id -> option_id) doner. Oy vermedigi anketler haritada
+  /// hic yer almaz.
+  Future<Map<String, String>> _fetchMyVotes(String userId, List<String> pollIds) async {
+    if (pollIds.isEmpty) return {};
+    final rows = await supabase
+        .from('votes')
+        .select('poll_id, option_id')
+        .eq('voter_id', userId)
+        .inFilter('poll_id', pollIds);
+    return {
+      for (final r in (rows as List).cast<Map<String, dynamic>>())
+        r['poll_id'] as String: r['option_id'] as String,
+    };
   }
 
   /// "Swaylediklerim" sekmesi: kullanicinin SONUCLANMIS anketlere verdigi

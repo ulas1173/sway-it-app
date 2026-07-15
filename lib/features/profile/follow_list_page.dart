@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/profile/follow_repository.dart';
+import '../../core/supabase/supabase_service.dart';
 import '../../core/theme/app_widgets.dart';
 import '../../models/profile.dart';
+import '../home/home_page.dart';
 import 'profile_page.dart';
 
 enum FollowListMode { followers, following }
@@ -115,9 +117,17 @@ class _FollowListPageState extends ConsumerState<FollowListPage> {
         final profile = _profiles[index];
         return ProfileListTile(
           profile: profile,
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => ProfilePage(userId: profile.id)),
-          ),
+          // Listedeki kendi profilimize dokunulursa yeni bir sayfa ACMADAN
+          // dogrudan alt menudeki Profil sekmesine geciyoruz.
+          onTap: () {
+            if (profile.id == supabase.auth.currentUser?.id) {
+              ref.read(homeTabIndexProvider.notifier).state = profileTabIndex;
+              return;
+            }
+            Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => ProfilePage(userId: profile.id)),
+            );
+          },
         );
       },
     );

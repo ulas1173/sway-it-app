@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/theme/app_theme.dart';
@@ -9,19 +10,23 @@ import '../polls/poll_create_page.dart';
 import '../profile/profile_page.dart';
 import '../swipe/swipe_feed_page.dart';
 
+/// Alt gezinme cubugunun hangi sekmede oldugunu tutan paylasilan durum.
+/// HomePage disindaki widget'lar (ornegin kendi profiline dokunan bir
+/// kullanici) bu provider'i güncelleyerek YENİ BİR SAYFA ACMADAN dogrudan
+/// Profil sekmesine gecebilir - bkz. profileTabIndex sabiti.
+final homeTabIndexProvider = StateProvider<int>((ref) => 0);
+
+/// Alt gezinme cubugundaki "Profil" sekmesinin sabit index'i - kendi
+/// profiline gidildiginde bu degere gecilir (bkz. UserProfilePage tap
+/// yonlendirmesi, home_feed_page.dart / swipe_feed_page.dart).
+const profileTabIndex = 3;
+
 /// Uygulamanin ana iskeleti: Kesfet / Sway / Takip / Profil, hepsi ayni
 /// seviyede birer sekme (IndexedStack) - "Takip" ayri bir sayfa gibi degil,
 /// digerleriyle birebir ayni sekilde aninda gecis yapiyor. Ortada anket
 /// olusturmak icin daima gorunen "+" (centerDocked FAB).
-class HomePage extends StatefulWidget {
+class HomePage extends ConsumerWidget {
   const HomePage({super.key});
-
-  @override
-  State<HomePage> createState() => _HomePageState();
-}
-
-class _HomePageState extends State<HomePage> {
-  int _index = 0;
 
   static const _pages = [
     HomeFeedPage(),
@@ -30,20 +35,20 @@ class _HomePageState extends State<HomePage> {
     ProfilePage(),
   ];
 
-  void _select(int index) => setState(() => _index = index);
-
-  void _openCreatePoll() {
+  void _openCreatePoll(BuildContext context) {
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => const PollCreatePage()),
     );
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final index = ref.watch(homeTabIndexProvider);
+    void select(int i) => ref.read(homeTabIndexProvider.notifier).state = i;
 
     return Scaffold(
-      body: IndexedStack(index: _index, children: _pages),
+      body: IndexedStack(index: index, children: _pages),
       // Not: golge (boxShadow) DecoratedBox'a degil, sadece gradyanli daireye
       // ozel bir SizedBox icine konuyor ki alt navigasyon cubugunun centigine
       // tasip "Sway" sekmesiyle birlesen bulanik/pembe bir parlama olusmasin.
@@ -68,7 +73,7 @@ class _HomePageState extends State<HomePage> {
             shape: const CircleBorder(),
             child: InkWell(
               customBorder: const CircleBorder(),
-              onTap: _openCreatePoll,
+              onTap: () => _openCreatePoll(context),
               child: const Icon(Icons.add, size: 28, color: Colors.white),
             ),
           ),
@@ -106,30 +111,30 @@ class _HomePageState extends State<HomePage> {
                     icon: Icons.grid_view_outlined,
                     activeIcon: Icons.grid_view_rounded,
                     label: 'Keşfet',
-                    isSelected: _index == 0,
-                    onTap: () => _select(0),
+                    isSelected: index == 0,
+                    onTap: () => select(0),
                   ),
                   _NavIconButton(
                     icon: Icons.swipe_outlined,
                     activeIcon: Icons.swipe,
                     label: 'Sway',
-                    isSelected: _index == 1,
-                    onTap: () => _select(1),
+                    isSelected: index == 1,
+                    onTap: () => select(1),
                   ),
                   const SizedBox(width: 48), // ortadaki + butonuna yer acar
                   _NavIconButton(
                     icon: Icons.people_outline,
                     activeIcon: Icons.people,
                     label: 'Takip',
-                    isSelected: _index == 2,
-                    onTap: () => _select(2),
+                    isSelected: index == 2,
+                    onTap: () => select(2),
                   ),
                   _NavIconButton(
                     icon: Icons.person_outline,
                     activeIcon: Icons.person,
                     label: 'Profil',
-                    isSelected: _index == 3,
-                    onTap: () => _select(3),
+                    isSelected: index == profileTabIndex,
+                    onTap: () => select(profileTabIndex),
                   ),
                 ],
               ),

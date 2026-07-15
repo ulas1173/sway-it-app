@@ -126,6 +126,27 @@ class Poll {
         votedOptionId: votedOptionId,
         isFavorited: favorited,
       );
+
+  /// Ayni Poll'un sadece oy bilgisi (isVoted/votedOptionId) degismis bir
+  /// kopyasini uretir - Profil sekmelerindeki "Swaylediklerim" onizlemesi,
+  /// hangi secenegin secildigini PollResultBars'a (feed'deki AYNI bilesen)
+  /// bildirmek icin kullanir.
+  Poll copyWithVote({required bool isVoted, String? votedOptionId}) => Poll(
+        id: id,
+        authorId: authorId,
+        pollType: pollType,
+        question: question,
+        categoryId: categoryId,
+        isAnonymous: isAnonymous,
+        closesAt: closesAt,
+        closedAt: closedAt,
+        createdAt: createdAt,
+        options: options,
+        authorUsername: authorUsername,
+        isVoted: isVoted,
+        votedOptionId: votedOptionId,
+        isFavorited: isFavorited,
+      );
 }
 
 /// "2dk", "3sa", "1g" gibi kisa goreli zaman metni uretir.

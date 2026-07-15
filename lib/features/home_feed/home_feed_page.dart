@@ -11,7 +11,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_widgets.dart';
 import '../../models/category.dart';
 import '../../models/poll.dart';
-import '../profile/profile_page.dart';
+import '../home/home_page.dart';
 import '../swipe/swipe_feed_page.dart';
 import 'search_page.dart';
 
@@ -54,9 +54,10 @@ class HomeFeedPage extends ConsumerWidget {
               Padding(
                 padding: const EdgeInsets.only(right: 14),
                 child: GestureDetector(
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const ProfilePage()),
-                  ),
+                  // Bu her zaman KENDI avatarimiz - yeni bir sayfa ACMADAN
+                  // (Navigator.push yok) dogrudan alt menudeki Profil
+                  // sekmesine geciyoruz (bkz. homeTabIndexProvider).
+                  onTap: () => ref.read(homeTabIndexProvider.notifier).state = profileTabIndex,
                   child: UserAvatar(userId: supabase.auth.currentUser!.id, radius: 16),
                 ),
               ),
@@ -260,7 +261,7 @@ class _GridPollCard extends StatelessWidget {
               thumbnailUrl != null
                   ? Image.network(thumbnailUrl, fit: BoxFit.cover)
                   : Container(color: AppTheme.pillBackground(context)),
-              if (poll.pollType == 'ab')
+              if (poll.pollType == 'ab' && !poll.isVoted)
                 Positioned(
                   top: 8,
                   right: 8,
@@ -275,6 +276,31 @@ class _GridPollCard extends StatelessWidget {
                           border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
                         ),
                         child: const Icon(Icons.compare_arrows, size: 14, color: Colors.white),
+                      ),
+                    ),
+                  ),
+                ),
+              if (poll.isVoted)
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(20),
+                      gradient: LinearGradient(
+                        colors: [
+                          AppTheme.coral.withValues(alpha: 0.9),
+                          const Color(0xFF8B5CF6).withValues(alpha: 0.9),
+                        ],
+                      ),
+                    ),
+                    child: Text(
+                      '✓ Swayledin',
+                      style: GoogleFonts.inter(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
                       ),
                     ),
                   ),

@@ -14,4 +14,12 @@ class Profile {
         username: json['username'] as String,
         avatarUrl: json['avatar_url'] as String?,
       );
+
+  /// Gecmis aramalari yerel diskte (SharedPreferences) JSON olarak
+  /// saklamak icin - bkz. recent_search_repository.dart.
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'username': username,
+        'avatar_url': avatarUrl,
+      };
 }

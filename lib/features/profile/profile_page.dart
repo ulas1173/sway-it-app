@@ -13,6 +13,7 @@ import '../../models/poll.dart';
 import '../preferences/category_preferences_page.dart';
 import 'edit_profile_page.dart';
 import 'follow_list_page.dart';
+import 'poll_preview_card.dart';
 
 /// Instagram tarzi profil ekrani: ust kisimda avatar + istatistikler,
 /// altinda ikon sekmeler (Sway'lerim / Swaylediklerim / Favorilerim) ve
@@ -193,46 +194,71 @@ class _ProfileTabs extends ConsumerWidget {
   }
 }
 
-/// Instagram'daki gibi: profil fotografina dokununca tam ekran, yakinlastirilabilir
-/// (pinch-to-zoom) bir onizleme acar. Fotograf yoksa (varsayilan ikon
-/// gosteriliyorsa) buyutulecek bir sey olmadigi icin hicbir sey yapmaz.
+/// Instagram tarzi: profil fotografina dokununca tam ekran bir SAYFA
+/// ACILMAZ, yerine ekranin ortasinda -disaridaki koyu/yari saydam alana
+/// dokununca kapanan- kucuk bir pop-up (dialog) belirir. Fotograf yoksa
+/// (varsayilan ikon gosteriliyorsa) buyutulecek bir sey olmadigi icin
+/// hicbir sey yapmaz.
 void _openAvatarViewer(BuildContext context, WidgetRef ref, String userId) {
   final avatarUrl = ref.read(profileProvider(userId)).valueOrNull?.avatarUrl;
   if (avatarUrl == null) return;
 
-  Navigator.of(context).push(
-    PageRouteBuilder(
-      opaque: false,
-      barrierColor: Colors.black,
-      pageBuilder: (context, _, __) => _AvatarViewerPage(imageUrl: avatarUrl),
+  showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'Profil fotoğrafını kapat',
+    // Tam siyah degil, %85 oraninda karartilmis yari saydam bir zemin -
+    // arkadaki sayfa hafifce sezilir, dikkat tamamen fotografa odaklanir.
+    barrierColor: Colors.black.withValues(alpha: 0.85),
+    transitionDuration: const Duration(milliseconds: 220),
+    pageBuilder: (context, _, __) => _AvatarPopup(imageUrl: avatarUrl),
+    transitionBuilder: (context, animation, _, child) => FadeTransition(
+      opacity: animation,
+      child: ScaleTransition(
+        scale: CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
+        child: child,
+      ),
     ),
   );
 }
 
-class _AvatarViewerPage extends StatelessWidget {
-  const _AvatarViewerPage({required this.imageUrl});
+/// Ekranin ortasinda, orijinal en-boy oranini koruyarak buyuyen, hafif
+/// koseleri yuvarlatilmis fotograf onizlemesi. Fotografin disindaki
+/// (karartilmis) her yere dokununca pop-up kapanir; fotografin kendisine
+/// dokunmak ise kapatmaz.
+class _AvatarPopup extends StatelessWidget {
+  const _AvatarPopup({required this.imageUrl});
 
   final String imageUrl;
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
-      ),
-      body: Center(
-        child: InteractiveViewer(
-          minScale: 1,
-          maxScale: 4,
-          child: Image.network(imageUrl, fit: BoxFit.contain),
+    final size = MediaQuery.of(context).size;
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => Navigator.of(context).pop(),
+      child: Center(
+        child: GestureDetector(
+          // Fotografa dokununca event burada tuketilir, disariya (kapatma
+          // mantigina) ulasmaz.
+          onTap: () {},
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: size.width * 0.85,
+              maxHeight: size.height * 0.7,
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(24),
+              child: Image.network(imageUrl, fit: BoxFit.contain),
+            ),
+          ),
         ),
       ),
     );
   }
 }
+
 class _FollowButton extends ConsumerStatefulWidget {
   const _FollowButton({required this.userId});
 
@@ -258,10 +284,13 @@ class _FollowButtonState extends ConsumerState<_FollowButton> {
   }
 
   Future<void> _toggle() async {
-    if (_isFollowing == null) return;
+    if (_isFollowing == null || _isBusy) return;
+    // Optimistic update: buton metnini/ikonunu aninda tersine ceviriyoruz ki
+    // kullanici tepki icin ag isteğini beklemek zorunda kalmasin. Ancak
+    // BURADA sadece kendi "takip ediyor muyum" durumumuzu (bool) tersine
+    // ceviriyoruz - takipci SAYISI (int) elle +1/-1 artirilmiyor.
     setState(() => _isBusy = true);
     try {
-      final currentUserId = supabase.auth.currentUser?.id;
       if (_isFollowing!) {
         await ref.read(followRepositoryProvider).unfollow(widget.userId);
       } else {
@@ -269,16 +298,17 @@ class _FollowButtonState extends ConsumerState<_FollowButton> {
       }
       if (mounted) setState(() => _isFollowing = !_isFollowing!);
 
-      // KRITIK DUZELTME: Takipci/Takip Edilen sayaclari (followersCountProvider/
-      // followingCountProvider) 'follows' tablosunu realtime olarak izliyor,
-      // ancak websocket yayini ag gecikmesine bagli olarak biraz geriden
-      // gelebilir (bkz. walletBalanceProvider icin ayni sorunun cozumu -
-      // swipe_feed_page.dart). Islem basariyla tamamlaninca HEM hedef
-      // kullanicinin takipci sayisini HEM kendi takip edilen sayimizi burada
-      // da gecersiz kilarak, realtime yayini beklemeden aninda taze deger
-      // gosterilmesini garantiliyoruz.
-      ref.invalidate(followersCountProvider(widget.userId));
-      if (currentUserId != null) ref.invalidate(followingCountProvider(currentUserId));
+      // KRITIK DUZELTME (double count bug): Takipci/Takip Edilen sayaclari
+      // (followersCountProvider/followingCountProvider) 'follows' tablosunu
+      // zaten realtime olarak izliyor (bkz. follow_repository.dart + migration
+      // 0012) - insert/delete islemi veritabaninda basariyla tamamlaninca bu
+      // stream KENDİLİĞİNDEN taze sayiyi yayinlar. Eskiden burada AYRICA
+      // ref.invalidate(...) cagirilarak AYNI stream icin ikinci/rakip bir
+      // aboneligin daha olusturulmasi saglaniyordu; ayni INSERT/DELETE olayi
+      // hem dogal (mevcut) abonelik hem de invalidate ile yeniden olusturulan
+      // abonelik tarafindan islenince sayac kisa bir sure icin cift
+      // artiyormus gibi gorunuyordu (1 -> 3). Artik SADECE tek bir stream
+      // (source of truth) var - manuel invalidate/artirma YOK.
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('İşlem başarısız: $e')));
@@ -570,7 +600,10 @@ class _PollGridTab extends ConsumerWidget {
             crossAxisSpacing: 2,
           ),
           itemCount: polls.length,
-          itemBuilder: (context, index) => _PollGridItem(poll: polls[index]),
+          itemBuilder: (context, index) => _PollGridItem(
+            poll: polls[index],
+            highlightOptionId: polls[index].votedOptionId,
+          ),
         );
       },
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -636,7 +669,11 @@ class _PollGridItem extends ConsumerWidget {
       onTap: () => showModalBottomSheet(
         context: context,
         isScrollControlled: true,
-        builder: (_) => _PollPreviewSheet(poll: poll),
+        // Sayfa arkasi tam siyah/beyaz "kut" bir sheet degil, kendi
+        // koseleri yuvarlatilmis premium karti (PollPreviewCard) serbestce
+        // yuzdursun diye seffaf - bkz. _PollPreviewSheet.
+        backgroundColor: Colors.transparent,
+        builder: (_) => _PollPreviewSheet(poll: poll, highlightOptionId: highlightOptionId),
       ),
       child: Stack(
         fit: StackFit.expand,
@@ -644,7 +681,7 @@ class _PollGridItem extends ConsumerWidget {
           thumbnailUrl != null
               ? Image.network(thumbnailUrl, fit: BoxFit.cover)
               : Container(color: AppTheme.pillBackground(context)),
-          if (poll.pollType == 'ab')
+          if (poll.pollType == 'ab' && highlightOptionId == null)
             Positioned(
               top: 4,
               right: 4,
@@ -652,6 +689,31 @@ class _PollGridItem extends ConsumerWidget {
                 padding: const EdgeInsets.all(3),
                 decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.45), shape: BoxShape.circle),
                 child: const Icon(Icons.compare_arrows, size: 12, color: Colors.white),
+              ),
+            ),
+          if (highlightOptionId != null)
+            Positioned(
+              top: 6,
+              right: 6,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(20),
+                  gradient: LinearGradient(
+                    colors: [
+                      AppTheme.coral.withValues(alpha: 0.9),
+                      const Color(0xFF8B5CF6).withValues(alpha: 0.9),
+                    ],
+                  ),
+                ),
+                child: Text(
+                  '✓ Swayledin',
+                  style: GoogleFonts.inter(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
               ),
             ),
           Positioned(
@@ -696,72 +758,43 @@ class _PollGridItem extends ConsumerWidget {
 /// Grid'de bir ogeye dokununca acilan salt-okunur onizleme: gorsel(ler),
 /// soru ve anlik yuzdeler. Profil baglaminda oy verme burada yapilmaz
 /// (kendi anketi / zaten oylanmis / favori - hicbirinde yeni oy mantikli degil).
-class _PollPreviewSheet extends ConsumerWidget {
-  const _PollPreviewSheet({required this.poll});
+///
+/// KRITIK DUZELTME: eskiden burada kendi (kaba, temasiz) mini bir tasarim
+/// vardi - koyu modda da acik gri LinearProgressIndicator ve renksiz metin
+/// kullaniyordu, bu da ana sayfadaki (Kesfet/Sway) premium anket kartlarinin
+/// YANINDA cok sonuk/ilkel kaliyordu. Artik govde tamamen PollPreviewCard'a
+/// devredildi - bu da feed'deki AYNI PollResultBars bilesenini kullaniyor,
+/// boylece iki ekran arasinda birebir gorsel tutarlilik saglaniyor.
+class _PollPreviewSheet extends StatelessWidget {
+  const _PollPreviewSheet({required this.poll, this.highlightOptionId});
 
   final Poll poll;
+  final String? highlightOptionId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final resultsAsync = ref.watch(pollResultsProvider(poll.id));
-    final votableOptions = poll.options
-        .where((o) => o.optionKey == 'A' || o.optionKey == 'B' || o.optionKey == 'YES');
-
+  Widget build(BuildContext context) {
     return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(poll.question,
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 16),
-            SizedBox(
-              height: 180,
-              child: Row(
-                children: votableOptions
-                    .map((o) => Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child: o.imageUrl != null
-                                  ? Image.network(o.imageUrl!, fit: BoxFit.cover)
-                                  : Container(color: AppTheme.pillBackground(context)),
-                            ),
-                          ),
-                        ))
-                    .toList(),
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Instagram tarzi kucuk surukleme tutamaci - sheet'in gercek
+              // bir "cekilebilir" pencere oldugunu ima eder.
+              Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: AppTheme.hairline(context),
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
-            resultsAsync.when(
-              data: (results) => Column(
-                children: results.values.map((r) {
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Row(
-                      children: [
-                        Text(r['option_key'] as String,
-                            style: const TextStyle(fontWeight: FontWeight.w600)),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: LinearProgressIndicator(
-                            value: (r['vote_percentage'] as num) / 100,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text('%${r['vote_percentage']}'),
-                      ],
-                    ),
-                  );
-                }).toList(),
-              ),
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (_, _) => const Text('Sonuçlar yüklenemedi'),
-            ),
-          ],
+              PollPreviewCard(poll: poll, highlightOptionId: highlightOptionId),
+            ],
+          ),
         ),
       ),
     );

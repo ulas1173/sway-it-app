@@ -48,6 +48,10 @@ dependencies:
   # Marka kimligi icin ozel font cifti (Baloo 2 + Inter).
   google_fonts: ^6.2.1
 
+  # Arama sayfasindaki "Onceki Aramalar" gecmisini cihazda yerel olarak
+  # saklamak icin (bkz. core/search/recent_search_repository.dart).
+  shared_preferences: ^2.3.3
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

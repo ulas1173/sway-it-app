@@ -14,6 +14,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_widgets.dart';
 import '../../core/wallet/wallet_providers.dart';
 import '../../models/poll.dart';
+import '../home/home_page.dart';
 import '../profile/profile_page.dart';
 
 /// Sway (Tinder tarzi swipe) ekrani.
@@ -101,9 +102,10 @@ class _SwipeFeedPageState extends ConsumerState<SwipeFeedPage> {
           Padding(
             padding: const EdgeInsets.only(right: 14),
             child: GestureDetector(
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const ProfilePage()),
-              ),
+              // Bu her zaman KENDI avatarimiz - yeni bir sayfa ACMADAN
+              // (Navigator.push yok) dogrudan alt menudeki Profil sekmesine
+              // geciyoruz (bkz. homeTabIndexProvider).
+              onTap: () => ref.read(homeTabIndexProvider.notifier).state = profileTabIndex,
               child: UserAvatar(userId: supabase.auth.currentUser!.id, radius: 16),
             ),
           ),
@@ -178,6 +180,8 @@ class _SwipeBody extends ConsumerWidget {
       initialPolls: polls,
       onRefresh: onRefresh,
       onVote: (poll, optionId) async {
+        // P0001 guvenlik agi: oylanmis / sonuclanmis ankete oy API'si cagrilmaz.
+        if (poll.isVoted || poll.isConcluded) return;
         await ref.read(voteRepositoryProvider).castVote(pollId: poll.id, optionId: optionId);
         // Profildeki "Swaylediklerim" sekmesi bu oy ile guncellensin (o anket
         // henuz sonuclanmamis olsa da bir sonraki ziyarette taze veri gelsin).
@@ -351,9 +355,20 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
     // _pendingIsRight await'ten sonra degisebilir (kullanici hemen yeni bir
     // kart kaydirirsa); yerel kopya alarak yaris durumunu onluyoruz.
     final isRight = _pendingIsRight;
-    // Bu kart zaten oylanmissa (bkz. Poll.isVoted) yeni bir oy KAYDEDILMEZ -
-    // kullanici sadece sonuclari gorup bir sonraki karta geciyor demektir.
-    final option = poll.isVoted ? null : _resolveOption(poll, isRight);
+
+    // P0001: oylanmis veya sonuclanmis ankette oy API'sine HIC gitme;
+    // karti sadece gec (kullanici sonuclari gorup sonraki ankete gecer).
+    if (poll.isVoted || poll.isConcluded) {
+      setState(() {
+        _index++;
+        _dragOffset = Offset.zero;
+        _isFlingingAway = false;
+        _isAnimatingPosition = false;
+      });
+      return;
+    }
+
+    final option = _resolveOption(poll, isRight);
 
     setState(() {
       _index++;
@@ -363,11 +378,8 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
       // Geri al butonu ag istegini beklemeden hemen aktiflessin; oy kaydi
       // basarisiz olsa bile geri alma islemi zararsizdir (silinecek oy yoksa
       // sadece kart geri getirilir). Yigina eklenerek art arda geri alma
-      // (birden fazla kart) desteklenir. Zaten oylanmis bir kart icin geri
-      // alinacak yeni bir oy olmadigindan gecmise eklenmiyor.
-      if (!poll.isVoted) {
-        _voteHistory.add(_VoteHistoryEntry(poll: poll, wasRight: isRight));
-      }
+      // (birden fazla kart) desteklenir.
+      _voteHistory.add(_VoteHistoryEntry(poll: poll, wasRight: isRight));
     });
 
     if (option == null) return;
@@ -537,18 +549,29 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
                               height: cardHeight,
                             ),
                           ),
-                        GestureDetector(
-                          onPanUpdate: _onPanUpdate,
-                          onPanEnd: _onPanEnd,
-                          child: Transform.translate(
-                            offset: currentOffset,
-                            child: Transform.rotate(
-                              angle: angle,
-                              child: _PollCard(
-                                poll: poll,
-                                dragOffset: currentOffset,
-                                width: cardWidth,
-                                height: cardHeight,
+                        IgnorePointer(
+                          // KRITIK DUZELTME: oylanmis ya da sonuclanmis bir
+                          // ankette artik oy API'sine gidilmiyordu, ama kart
+                          // hala fiziksel olarak surukleniyordu (yalnizca
+                          // _onPanUpdate/_completeSwipe icindeki mantik kontrol
+                          // ediliyordu, dokunma olayinin kendisi engellenmiyordu).
+                          // IgnorePointer ile, bu durumda GestureDetector'a
+                          // dokunma olaylarinin hic ulasmamasini (kart tamamen
+                          // "cansiz"/tepkisiz kalmasini) garanti ediyoruz.
+                          ignoring: poll.isVoted || poll.isConcluded,
+                          child: GestureDetector(
+                            onPanUpdate: _onPanUpdate,
+                            onPanEnd: _onPanEnd,
+                            child: Transform.translate(
+                              offset: currentOffset,
+                              child: Transform.rotate(
+                                angle: angle,
+                                child: _PollCard(
+                                  poll: poll,
+                                  dragOffset: currentOffset,
+                                  width: cardWidth,
+                                  height: cardHeight,
+                                ),
                               ),
                             ),
                           ),
@@ -561,7 +584,11 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
             },
           ),
         ),
-        const SizedBox(height: 20),
+        // KRITIK DUZELTME: kartla oylama cubugu arasindaki bosluk ve
+        // cubugun kendi alt bosluğu fazla genisti, bu da A/B/kalp
+        // butonlarini ekranin cok altina itiyordu. Bosluk azaltilarak
+        // butonlar gorsellere ve kartin merkezine daha yakinlastirildi.
+        const SizedBox(height: 10),
         _buildActionBar(poll, _index),
       ],
     );
@@ -582,54 +609,100 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
     final isFavorited = poll.isFavorited;
     final isAb = poll.pollType == 'ab';
 
-    if (poll.isVoted) {
+    // Oylanmis VEYA sonuclanmis anketlerde A/B butonlari gizlenir; tekrar
+    // oy / kaydirma yolu acik birakilmaz (P0001).
+    if (poll.isVoted || poll.isConcluded) {
       // Kalp butonu ve "Toplam X Oy" yazisi artik sonuc cubuklarinin
       // YANINDA degil, aralarinda/merkezinde - simetrik ve estetik bir
       // duzen icin bu kompozisyonun tamami PollResultBars'a devredildi.
+      // KRITIK DUZELTME: alt bosluk (18 -> 6) azaltilarak butonlar ekranin
+      // altina yapismak yerine kartin merkezine daha yakin duruyor.
       return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 20),
-        child: PollResultBars(
-          poll: poll,
-          isFavorited: isFavorited,
-          onToggleFavorite: () => _toggleFavorite(pollIndex),
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            PollResultBars(
+              poll: poll,
+              isFavorited: isFavorited,
+              onToggleFavorite: () => _toggleFavorite(pollIndex),
+            ),
+            // BottomNavigationBar / FAB ile ust uste binmeyi onlemek icin.
+            const SizedBox(height: 40),
+          ],
         ),
       );
     }
 
+    // KRITIK DUZELTME: alt bosluk (18 -> 6) azaltilarak A/B/kalp/geri-al
+    // butonlari ekranin cok asagisina itilmis gibi durmak yerine gorsellere
+    // ve kartin merkezine daha yakin bir konuma tasindi.
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 12),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      padding: const EdgeInsets.fromLTRB(12, 18, 12, 6),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          _OutlinedActionButton(
-            icon: Icons.replay,
-            color: AppTheme.actionUndo,
-            size: 48,
-            onTap: _voteHistory.isNotEmpty && !_isUndoing ? _handleUndo : null,
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _OutlinedActionButton(
+                icon: Icons.replay,
+                color: AppTheme.actionUndo,
+                size: 48,
+                onTap: _voteHistory.isNotEmpty && !_isUndoing ? _handleUndo : null,
+              ),
+              const SizedBox(width: 16),
+              isAb
+                  ? _LetterButton(
+                      letter: 'A',
+                      color: AppTheme.actionCoral,
+                      onTap: () {
+                        if (poll.isVoted || poll.isConcluded) return;
+                        _flingAway(toRight: false);
+                      },
+                    )
+                  : _CircleIconButton(
+                      icon: Icons.close,
+                      color: Colors.red,
+                      onTap: () {
+                        if (poll.isVoted || poll.isConcluded) return;
+                        _flingAway(toRight: false);
+                      },
+                    ),
+              const SizedBox(width: 16),
+              isAb
+                  ? _LetterButton(
+                      letter: 'B',
+                      color: AppTheme.actionSky,
+                      onTap: () {
+                        if (poll.isVoted || poll.isConcluded) return;
+                        _flingAway(toRight: true);
+                      },
+                    )
+                  : _CircleIconButton(
+                      icon: Icons.check,
+                      color: Colors.blue,
+                      onTap: () {
+                        if (poll.isVoted || poll.isConcluded) return;
+                        _flingAway(toRight: true);
+                      },
+                    ),
+              const SizedBox(width: 16),
+              _ActionButton(
+                icon: isFavorited ? Icons.favorite : Icons.favorite_border,
+                backgroundColor: AppTheme.mint,
+                iconColor: Colors.white,
+                size: 54,
+                onTap: () => _toggleFavorite(pollIndex),
+              ),
+            ],
           ),
-          isAb
-              ? _LetterButton(letter: 'A', color: AppTheme.actionCoral, onTap: () => _flingAway(toRight: false))
-              : _OutlinedActionButton(
-                  icon: Icons.close,
-                  color: AppTheme.actionCoral,
-                  size: 60,
-                  onTap: () => _flingAway(toRight: false),
-                ),
-          isAb
-              ? _LetterButton(letter: 'B', color: AppTheme.actionSky, onTap: () => _flingAway(toRight: true))
-              : _OutlinedActionButton(
-                  icon: Icons.check,
-                  color: AppTheme.actionSky,
-                  size: 60,
-                  onTap: () => _flingAway(toRight: true),
-                ),
-          _ActionButton(
-            icon: isFavorited ? Icons.favorite : Icons.favorite_border,
-            backgroundColor: AppTheme.mint,
-            iconColor: Colors.white,
-            size: 54,
-            onTap: () => _toggleFavorite(pollIndex),
-          ),
+          const SizedBox(height: 8),
+          // Kayip "Toplam X Oy" yazisi geri eklendi: buton grubunun HEMEN
+          // ALTINDA, gri renkte ve okunakli boyutta.
+          _PreVoteTotalText(pollId: poll.id),
+          // BottomNavigationBar / FAB ile ust uste binmeyi onlemek icin.
+          const SizedBox(height: 40),
         ],
       ),
     );
@@ -729,8 +802,11 @@ class _OutlinedActionButton extends StatelessWidget {
   }
 }
 
-/// A / B icin: cok hafif gradyanli beyaz zemin, renkli ince cerceve, icinde
-/// zarif agirlikli renkli harf - dolu renk degil, "premium outline" gorunum.
+/// A / B icin ON-OY (oy verilmeden onceki) buton tasarimi: tam daire
+/// (BoxShape.circle), esit genislik/yukseklik (60x60), KENARLIK (border)
+/// YOK. Zemin renginde SEFFAFLIK (opacity) YOK - koyu modda luks gri
+/// (AppTheme.darkCardElevated / 0xFF2C2C2E), aydinlik modda tam beyaz.
+/// Harf, kendi orijinal canli renginde (kirmizi/mavi) ve kalin (bold).
 class _LetterButton extends StatelessWidget {
   const _LetterButton({required this.letter, required this.color, required this.onTap});
 
@@ -740,17 +816,14 @@ class _LetterButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       width: 60,
       height: 60,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppTheme.surfaceCard(context), color.withValues(alpha: 0.06)],
-        ),
-        border: Border.all(color: color, width: 1.8),
+        // Aydinlik: tam beyaz. Karanlik: luks koyu gri. Opacity/border YOK.
+        color: isDark ? const Color(0xFF2C2C2E) : Colors.white,
         boxShadow: AppTheme.softShadow,
       ),
       child: Material(
@@ -762,8 +835,43 @@ class _LetterButton extends StatelessWidget {
           child: Center(
             child: Text(
               letter,
-              style: GoogleFonts.inter(color: color, fontWeight: FontWeight.w700, fontSize: 20),
+              style: GoogleFonts.inter(color: color, fontWeight: FontWeight.bold, fontSize: 22),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Evet / Hayir icin ON-OY butonu: A/B ile AYNI daire zemin (beyaz/koyu gri,
+/// kenarliksiz), icerik olarak harf degil Icon kullanir.
+class _CircleIconButton extends StatelessWidget {
+  const _CircleIconButton({required this.icon, required this.color, required this.onTap});
+
+  final IconData icon;
+  final Color color;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      width: 60,
+      height: 60,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: isDark ? const Color(0xFF2C2C2E) : Colors.white,
+        boxShadow: AppTheme.softShadow,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: Center(
+            child: Icon(icon, color: color, size: 32),
           ),
         ),
       ),
@@ -780,7 +888,7 @@ class _LetterButton extends StatelessWidget {
 /// gercek bir kullanici olmadigi icin profil sayfasi anlamsiz olur.
 const _systemPollAuthorUsername = 'sway';
 
-class _PollCard extends StatelessWidget {
+class _PollCard extends ConsumerWidget {
   const _PollCard({
     required this.poll,
     required this.dragOffset,
@@ -801,18 +909,28 @@ class _PollCard extends StatelessWidget {
       poll.authorUsername != null &&
       poll.authorUsername!.toLowerCase() != _systemPollAuthorUsername;
 
-  void _openAuthorProfile(BuildContext context) {
+  /// Yazarin profiline gider. Eger tiklanan yazar GIRIS YAPMIS mevcut
+  /// kullanicinin kendisiyse (kendi anketi), YENI BIR SAYFA ACILMAZ -
+  /// bunun yerine dogrudan alt menudeki Profil sekmesine gecilir (geri
+  /// tusu olan yanlis/beklenmedik bir ekran gorunmesin diye). Baska bir
+  /// kullanicinin anketiyse eskisi gibi yeni sayfada acilir.
+  void _openAuthorProfile(BuildContext context, WidgetRef ref) {
+    final currentUserId = supabase.auth.currentUser?.id;
+    if (poll.authorId == currentUserId) {
+      ref.read(homeTabIndexProvider.notifier).state = profileTabIndex;
+      return;
+    }
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => ProfilePage(userId: poll.authorId)),
     );
   }
 
   @override
-  Widget build(BuildContext context) {
-    // Zaten oylanmis kartlarda surukleme bir oy yonu anlamina gelmedigi icin
-    // (bkz. Poll.isVoted) renkli yon ipucu (tint) gosterilmez.
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Zaten oylanmis veya sonuclanmis kartlarda surukleme bir oy yonu
+    // anlamina gelmedigi icin renkli yon ipucu (tint) gosterilmez.
     final tintOpacity =
-        poll.isVoted ? 0.0 : (dragOffset.dx.abs() / 260).clamp(0.0, 0.25);
+        (poll.isVoted || poll.isConcluded) ? 0.0 : (dragOffset.dx.abs() / 260).clamp(0.0, 0.25);
     final tintColor = dragOffset.dx > 0 ? AppTheme.actionSky : AppTheme.actionCoral;
 
     return Container(
@@ -829,7 +947,7 @@ class _PollCard extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildHeader(context),
+              _buildHeader(context, ref),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Text(
@@ -852,12 +970,38 @@ class _PollCard extends StatelessWidget {
           IgnorePointer(
             child: Container(color: tintColor.withValues(alpha: tintOpacity)),
           ),
+          // Kullanici bu ankete oy verdiyse sag ustte "Swayledin" rozeti.
+          if (poll.isVoted)
+            Positioned(
+              top: 16,
+              right: 16,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(20),
+                  gradient: LinearGradient(
+                    colors: [
+                      AppTheme.coral.withValues(alpha: 0.9),
+                      const Color(0xFF8B5CF6).withValues(alpha: 0.9),
+                    ],
+                  ),
+                ),
+                child: Text(
+                  '✓ Swayledin',
+                  style: GoogleFonts.inter(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );
   }
 
-  Widget _buildHeader(BuildContext context) {
+  Widget _buildHeader(BuildContext context, WidgetRef ref) {
     final canOpenProfile = _canOpenAuthorProfile;
 
     return Padding(
@@ -865,7 +1009,7 @@ class _PollCard extends StatelessWidget {
       child: Row(
         children: [
           GestureDetector(
-            onTap: canOpenProfile ? () => _openAuthorProfile(context) : null,
+            onTap: canOpenProfile ? () => _openAuthorProfile(context, ref) : null,
             // Profile gidilebilen (anonim olmayan, gercek kullanici) anketlerde
             // GERCEK profil fotografi gosterilir (UserAvatar, uygulamanin her
             // yerinde kullanilan ayni bilesen). Anonim/sistem anketlerinde
@@ -881,38 +1025,20 @@ class _PollCard extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: GestureDetector(
-              onTap: canOpenProfile ? () => _openAuthorProfile(context) : null,
+              onTap: canOpenProfile ? () => _openAuthorProfile(context, ref) : null,
               child: Text(
                 poll.displayAuthorName,
                 style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 14, color: AppTheme.primaryText(context)),
               ),
             ),
           ),
-          if (poll.isVoted) ...[
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
-                gradient: const LinearGradient(colors: [AppTheme.coral, Color(0xFF8B5CF6)]),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.check_circle, size: 12, color: Colors.white),
-                  const SizedBox(width: 4),
-                  Text(
-                    'Oyladın',
-                    style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.white),
-                  ),
-                ],
-              ),
+          // Sag ustte Positioned "Swayledin" rozeti oldugundan, oylanmissa
+          // zaman damgasi gizlenir (cakisma olmasin).
+          if (!poll.isVoted)
+            Text(
+              formatRelativeTime(poll.createdAt),
+              style: GoogleFonts.inter(fontSize: 12, color: AppTheme.secondaryText(context), fontWeight: FontWeight.w400),
             ),
-            const SizedBox(width: 8),
-          ],
-          Text(
-            formatRelativeTime(poll.createdAt),
-            style: GoogleFonts.inter(fontSize: 12, color: AppTheme.secondaryText(context), fontWeight: FontWeight.w400),
-          ),
         ],
       ),
     );
@@ -937,7 +1063,6 @@ class _PollCard extends StatelessWidget {
                 ],
               ),
             ),
-            Container(height: 2, color: AppTheme.surfaceCard(context)),
             Expanded(
               child: Stack(
                 fit: StackFit.expand,
@@ -952,6 +1077,20 @@ class _PollCard extends StatelessWidget {
               ),
             ),
           ],
+        ),
+        // VS butonunun arkasindan boydan boya gecen ince cam efektli cizgi.
+        Align(
+          alignment: Alignment.center,
+          child: ClipRect(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
+              child: Container(
+                height: 1.5,
+                width: double.infinity,
+                color: Colors.white.withValues(alpha: 0.4),
+              ),
+            ),
+          ),
         ),
         const VsBadge(size: 40),
       ],
@@ -1026,6 +1165,35 @@ class _PollCard extends StatelessWidget {
   Widget _networkImage(BuildContext context, String? url) {
     if (url == null) return Container(color: AppTheme.pillBackground(context));
     return Image.network(url, fit: BoxFit.cover, width: double.infinity);
+  }
+}
+
+/// Oy vermeden ONCEKI (pre-vote) durumda, A/B/kalp buton grubunun altinda
+/// gosterilen "Toplam X Oy" yazisi - PollResultBars'taki (oylandiktan
+/// sonraki) AYNI stil (gri renk, kucuk/okunakli boyut) ile tutarli.
+class _PreVoteTotalText extends ConsumerWidget {
+  const _PreVoteTotalText({required this.pollId});
+
+  final String pollId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final resultsAsync = ref.watch(pollResultsProvider(pollId));
+
+    return resultsAsync.when(
+      data: (results) {
+        final totalVotes = results.values.fold<int>(
+          0,
+          (sum, r) => sum + ((r['vote_count'] as num?) ?? 0).toInt(),
+        );
+        return Text(
+          'Toplam ${_formatVoteCount(totalVotes)} Oy',
+          style: GoogleFonts.inter(fontSize: 11.5, color: AppTheme.secondaryText(context), fontWeight: FontWeight.w500),
+        );
+      },
+      loading: () => const SizedBox.shrink(),
+      error: (_, _) => const SizedBox.shrink(),
+    );
   }
 }
 

@@ -9,6 +9,15 @@ List<Poll> _parseSwipeFeedRows(
   List optionsRaw, {
   Map<String, String> usernamesById = const {},
   Set<String> favoritedIds = const {},
+  // KRITIK DUZELTME: eskiden bu bilgi SADECE anketleri listeden HARIC
+  // TUTMAK icin kullanilir, modele hic islenmezdi. Bu da su acigi
+  // yaratiyordu: sunucu/istemci filtresi herhangi bir nedenle (zamanlama,
+  // RLS kenar durumu) zaten oylanmis bir anketi disarida birakmayi
+  // basaramazsa, kart sessizce "oylanmamis" gibi gorunuyordu (rozet
+  // gorunmuyordu). Artik bu bilgi FILTRELEMEDEN BAGIMSIZ olarak HER anket
+  // icin modele isleniyor - filtre basarisiz olsa bile UI dogru durumu
+  // (rozet + sonuc cubuklari) gostermeye devam eder.
+  Map<String, String> myVotesByPollId = const {},
 }) {
   final optionsByPoll = <String, List<PollOption>>{};
   for (final row in optionsRaw.cast<Map<String, dynamic>>()) {
@@ -18,11 +27,15 @@ List<Poll> _parseSwipeFeedRows(
   }
 
   return pollRows.cast<Map<String, dynamic>>().map((row) {
+    final pollId = row['id'] as String;
+    final votedOptionId = myVotesByPollId[pollId];
     return Poll.fromJson(
       row,
-      optionsByPoll[row['id']] ?? [],
+      optionsByPoll[pollId] ?? [],
       authorUsername: usernamesById[row['author_id']],
-      isFavorited: favoritedIds.contains(row['id']),
+      isFavorited: favoritedIds.contains(pollId),
+      isVoted: votedOptionId != null,
+      votedOptionId: votedOptionId,
     );
   }).toList();
 }
@@ -66,10 +79,10 @@ Future<Map<String, String>> fetchMyVotesByPollId() async {
 /// donuldugunde taze bir feed cekilir.
 final swipeFeedProvider = FutureProvider.autoDispose<List<Poll>>((ref) async {
   final pollsRaw = await supabase.rpc('get_swipe_feed', params: {'p_limit': 20});
-  final votedIds = await fetchMyVotedPollIds();
+  final myVotes = await fetchMyVotesByPollId();
   final pollRows = (pollsRaw as List)
       .cast<Map<String, dynamic>>()
-      .where((p) => !votedIds.contains(p['id'] as String))
+      .where((p) => !myVotes.containsKey(p['id'] as String))
       .toList();
 
   if (pollRows.isEmpty) return [];
@@ -89,6 +102,7 @@ final swipeFeedProvider = FutureProvider.autoDispose<List<Poll>>((ref) async {
     optionsRaw as List,
     usernamesById: usernamesById,
     favoritedIds: favoritedIds,
+    myVotesByPollId: myVotes,
   );
 });
 
@@ -125,6 +139,7 @@ Future<List<Poll>> fetchCategoryScopedSwipeFeed({
     optionsRaw,
     usernamesById: usernamesById,
     favoritedIds: favoritedIds,
+    myVotesByPollId: myVotes,
   );
 
   if (initialPollId == null) return polls;
