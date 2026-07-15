@@ -2,11 +2,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/poll.dart';
 import '../supabase/supabase_service.dart';
+import 'favorite_repository.dart';
 
 List<Poll> _parseSwipeFeedRows(
   List pollRows,
   List optionsRaw, {
   Map<String, String> usernamesById = const {},
+  Set<String> favoritedIds = const {},
 }) {
   final optionsByPoll = <String, List<PollOption>>{};
   for (final row in optionsRaw.cast<Map<String, dynamic>>()) {
@@ -20,6 +22,7 @@ List<Poll> _parseSwipeFeedRows(
       row,
       optionsByPoll[row['id']] ?? [],
       authorUsername: usernamesById[row['author_id']],
+      isFavorited: favoritedIds.contains(row['id']),
     );
   }).toList();
 }
@@ -75,8 +78,18 @@ final swipeFeedProvider = FutureProvider.autoDispose<List<Poll>>((ref) async {
   final authorIds = pollRows.map((p) => p['author_id'] as String).toSet().toList();
   final optionsRaw = await supabase.from('poll_options').select().inFilter('poll_id', pollIds);
   final usernamesById = await _fetchUsernames(authorIds);
+  // KRITIK DUZELTME: kalp butonunun ekrana ilk geldiginde dogru (dolu/bos)
+  // durumda gorunmesi icin, kullanicinin favori id'leri feed ile BIRLIKTE
+  // onceden cekilip her Poll'a isaretleniyor - artik sadece yerel/gecici
+  // bir Set'e (UI state) guvenilmiyor.
+  final favoritedIds = await FavoriteRepository().fetchMyFavoritedPollIds();
 
-  return _parseSwipeFeedRows(pollRows, optionsRaw as List, usernamesById: usernamesById);
+  return _parseSwipeFeedRows(
+    pollRows,
+    optionsRaw as List,
+    usernamesById: usernamesById,
+    favoritedIds: favoritedIds,
+  );
 });
 
 /// Kesfet gridinden bir ankete dokunulunca cagrilir: SADECE o kategoriden
@@ -102,8 +115,17 @@ Future<List<Poll>> fetchCategoryScopedSwipeFeed({
       ? const []
       : await supabase.from('poll_options').select().inFilter('poll_id', pollIds);
   final usernamesById = await _fetchUsernames(authorIds);
+  // KRITIK DUZELTME: favori durumu burada da onceden cekilip isaretlenir -
+  // aksi halde Kesfet gridinden acilan bu kategori-modu swipe destesinde
+  // kalp butonu her zaman "bos" gorunurdu (bkz. favori Supabase hatasi).
+  final favoritedIds = await FavoriteRepository().fetchMyFavoritedPollIds();
 
-  final polls = _parseSwipeFeedRows(pollRows, optionsRaw, usernamesById: usernamesById);
+  final polls = _parseSwipeFeedRows(
+    pollRows,
+    optionsRaw,
+    usernamesById: usernamesById,
+    favoritedIds: favoritedIds,
+  );
 
   if (initialPollId == null) return polls;
 
@@ -122,7 +144,11 @@ Future<List<Poll>> fetchCategoryScopedSwipeFeed({
   // kullanici, tikladigi anket yerine listenin ilk anketiyle (rastgele
   // baska bir ankete atlamis gibi) karsilasiyordu. Simdi bu ankete DOGRUDAN
   // erisip, "sadece sonuc goster" modunda listenin basina ekliyoruz.
-  final tappedPoll = await _fetchSinglePollWithVoteState(initialPollId, myVotes);
+  final tappedPoll = await _fetchSinglePollWithVoteState(
+    initialPollId,
+    myVotes,
+    favoritedIds: favoritedIds,
+  );
   if (tappedPoll != null) {
     polls.insert(0, tappedPoll);
   }
@@ -135,8 +161,9 @@ Future<List<Poll>> fetchCategoryScopedSwipeFeed({
 /// tarafindan asla dondurulmedigi icin bu fallback gereklidir.
 Future<Poll?> _fetchSinglePollWithVoteState(
   String pollId,
-  Map<String, String> myVotes,
-) async {
+  Map<String, String> myVotes, {
+  Set<String> favoritedIds = const {},
+}) async {
   final pollRow =
       await supabase.from('polls').select().eq('id', pollId).maybeSingle();
   if (pollRow == null) return null;
@@ -152,5 +179,6 @@ Future<Poll?> _fetchSinglePollWithVoteState(
     authorUsername: usernamesById[authorId],
     isVoted: votedOptionId != null,
     votedOptionId: votedOptionId,
+    isFavorited: favoritedIds.contains(pollId),
   );
 }

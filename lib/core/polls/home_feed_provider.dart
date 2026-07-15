@@ -2,14 +2,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/poll.dart';
 import '../supabase/supabase_service.dart';
+import 'favorite_repository.dart';
 import 'swipe_feed_provider.dart';
 
-List<Poll> _parsePollsWithOptions(List rows) {
+List<Poll> _parsePollsWithOptions(List rows, {Set<String> favoritedIds = const {}}) {
   return rows.cast<Map<String, dynamic>>().map((row) {
     final optionsRaw = (row['poll_options'] as List?) ?? [];
     final options =
         optionsRaw.cast<Map<String, dynamic>>().map((o) => PollOption.fromJson(o)).toList();
-    return Poll.fromJson(row, options);
+    return Poll.fromJson(row, options, isFavorited: favoritedIds.contains(row['id']));
   }).toList();
 }
 
@@ -53,7 +54,8 @@ final followingFeedProvider = FutureProvider.autoDispose<List<Poll>>((ref) async
       .limit(50);
 
   final votedIds = await fetchMyVotedPollIds();
-  return _parsePollsWithOptions(rows as List)
+  final favoritedIds = await FavoriteRepository().fetchMyFavoritedPollIds();
+  return _parsePollsWithOptions(rows as List, favoritedIds: favoritedIds)
       .where((p) => !votedIds.contains(p.id) && !p.isConcluded)
       .toList();
 });

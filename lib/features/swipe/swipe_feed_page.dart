@@ -208,18 +208,21 @@ class _SwipeBody extends ConsumerWidget {
         // ayni nedenle bakiyeyi burada da gecersiz kilip senkron gosteriyoruz.
         ref.invalidate(walletBalanceProvider);
       },
-      onToggleFavorite: (pollId, isFavorited) async {
-        if (isFavorited) {
-          await ref.read(favoriteRepositoryProvider).addFavorite(pollId);
-        } else {
-          await ref.read(favoriteRepositoryProvider).removeFavorite(pollId);
-        }
+      // KRITIK DUZELTME: artik UI'nin "yeni durum ne olmali" diye tahmin
+      // etmesine gerek yok - toggleFavorite() once veritabaninda kaydin
+      // gercekten var olup olmadigina BAKAR, sonra DELETE ya da INSERT
+      // yapar ve GERCEK/guncel durumu dondurur. Bu, "zaten favoride olan
+      // bir anketi tekrar favorilemeye calisirken duplicate key hatasi"
+      // sorununu kokten cozer.
+      onToggleFavorite: (pollId) async {
+        final nowFavorited = await ref.read(favoriteRepositoryProvider).toggleFavorite(pollId);
         // Profil sayfasi IndexedStack icinde onceden yuklendigi icin
         // favoritedPollsProvider'in cache'i bayat kalabiliyor; burada
         // invalidate ederek Profil'e gidildiginde taze liste cekilmesini
         // (ya da halihazirda acik ise anlik yenilenmesini) sagliyoruz.
         final userId = supabase.auth.currentUser?.id;
         if (userId != null) ref.invalidate(favoritedPollsProvider(userId));
+        return nowFavorited;
       },
     );
   }
@@ -237,7 +240,11 @@ class _SwipeDeck extends StatefulWidget {
   final List<Poll> initialPolls;
   final Future<void> Function(Poll poll, String optionId) onVote;
   final Future<void> Function(String pollId) onUndo;
-  final Future<void> Function(String pollId, bool isFavorited) onToggleFavorite;
+
+  /// Favori durumunu tersine cevirir ve VERITABANINDAN dogrulanmis GUNCEL
+  /// durumu (true = artik favoride) dondurur - UI bu donen degere gore
+  /// senkronize olur, kendi tahminine guvenmez.
+  final Future<bool> Function(String pollId) onToggleFavorite;
   final VoidCallback onRefresh;
 
   @override
@@ -278,7 +285,6 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
   bool _isFlingingAway = false;
   bool _isAnimatingPosition = false;
   bool _pendingIsRight = false;
-  final Set<String> _favoritedPollIds = {};
 
   /// Geri al (undo) istegi devam ederken true olur. Bu bayrak olmadan,
   /// undo'nun ag istegi beklerken kullanici mevcut (henuz geri alinmamis)
@@ -420,27 +426,33 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
     }
   }
 
-  Future<void> _toggleFavorite(String pollId) async {
-    final isNowFavorited = !_favoritedPollIds.contains(pollId);
-    setState(() {
-      if (isNowFavorited) {
-        _favoritedPollIds.add(pollId);
-      } else {
-        _favoritedPollIds.remove(pollId);
-      }
-    });
+  /// Favori durumu artik ayri/gecici bir Set'te DEGIL, dogrudan ilgili
+  /// Poll nesnesinin `isFavorited` alaninda tutuluyor - bu sayede kart
+  /// ekrana ilk geldiginde (Supabase'den onceden okunmus) dogru durumu
+  /// gosterir, kalp butonu asla yanlislikla "bos" baslamaz.
+  Future<void> _toggleFavorite(int pollIndex) async {
+    final poll = _polls[pollIndex];
+    // Optimistic update: butonu aninda tersine cevir, ag istegi arka
+    // planda devam eder.
+    final optimisticValue = !poll.isFavorited;
+    setState(() => _polls[pollIndex] = poll.copyWithFavorited(optimisticValue));
 
     try {
-      await widget.onToggleFavorite(pollId, isNowFavorited);
+      // widget.onToggleFavorite ONCE veritabaninda kaydin var olup olmadigina
+      // bakar (DELETE ya da INSERT kararini buna gore verir) ve dogrulanmis
+      // GUNCEL durumu dondurur - olasi bir yaris durumunda optimistic
+      // tahminimiz yanlissa burada duzeltilir.
+      final confirmedValue = await widget.onToggleFavorite(poll.id);
+      if (mounted && confirmedValue != optimisticValue) {
+        setState(() => _polls[pollIndex] = _polls[pollIndex].copyWithFavorited(confirmedValue));
+      }
     } catch (e) {
+      // PostgrestException dahil TUM hatalar burada yakalanir: kullaniciya
+      // ASLA kirmizi hata ekrani/ham Postgres hatasi gosterilmez, sadece
+      // nazik bir Snackbar ile bilgilendirilir ve buton onceki durumuna
+      // geri alinir.
       if (mounted) {
-        setState(() {
-          if (isNowFavorited) {
-            _favoritedPollIds.remove(pollId);
-          } else {
-            _favoritedPollIds.add(pollId);
-          }
-        });
+        setState(() => _polls[pollIndex] = poll);
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('Favori güncellenemedi: $e')));
       }
@@ -550,7 +562,7 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
           ),
         ),
         const SizedBox(height: 20),
-        _buildActionBar(poll),
+        _buildActionBar(poll, _index),
       ],
     );
   }
@@ -562,26 +574,24 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
   /// Kart zaten oylanmissa (Poll.isVoted): standart A/B oylama butonlari
   /// tamamen gizlenir, yerine animasyonlu sonuc cubuklari gelir - kullanici
   /// tekrar oy veremez, sadece sonuclari gorur.
-  Widget _buildActionBar(Poll poll) {
-    final isFavorited = _favoritedPollIds.contains(poll.id);
+  Widget _buildActionBar(Poll poll, int pollIndex) {
+    // KRITIK DUZELTME: favori durumu artik dogrudan Poll.isFavorited'dan
+    // okunuyor - bu alan Supabase'den feed cekilirken ONCEDEN dogru
+    // isaretlendigi icin (bkz. swipe_feed_provider.dart), kalp butonu
+    // ekrana ilk geldiginde ASLA yanlislikla "bos" gorunmez.
+    final isFavorited = poll.isFavorited;
     final isAb = poll.pollType == 'ab';
 
     if (poll.isVoted) {
+      // Kalp butonu ve "Toplam X Oy" yazisi artik sonuc cubuklarinin
+      // YANINDA degil, aralarinda/merkezinde - simetrik ve estetik bir
+      // duzen icin bu kompozisyonun tamami PollResultBars'a devredildi.
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 20),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(child: PollResultBars(poll: poll)),
-            const SizedBox(width: 14),
-            _ActionButton(
-              icon: isFavorited ? Icons.favorite : Icons.favorite_border,
-              backgroundColor: AppTheme.mint,
-              iconColor: Colors.white,
-              size: 54,
-              onTap: () => _toggleFavorite(poll.id),
-            ),
-          ],
+        child: PollResultBars(
+          poll: poll,
+          isFavorited: isFavorited,
+          onToggleFavorite: () => _toggleFavorite(pollIndex),
         ),
       );
     }
@@ -618,7 +628,7 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
             backgroundColor: AppTheme.mint,
             iconColor: Colors.white,
             size: 54,
-            onTap: () => _toggleFavorite(poll.id),
+            onTap: () => _toggleFavorite(pollIndex),
           ),
         ],
       ),
@@ -656,7 +666,7 @@ class _ActionButton extends StatelessWidget {
                 colors: [backgroundColor, backgroundColor.withValues(alpha: 0.78)],
               )
             : null,
-        color: isEnabled ? null : Colors.grey.shade200,
+        color: isEnabled ? null : AppTheme.pillBackground(context),
         boxShadow: isEnabled
             ? [BoxShadow(color: backgroundColor.withValues(alpha: 0.28), blurRadius: 22, offset: const Offset(0, 8))]
             : AppTheme.softShadowSmall,
@@ -667,7 +677,7 @@ class _ActionButton extends StatelessWidget {
         child: InkWell(
           customBorder: const CircleBorder(),
           onTap: onTap,
-          child: Icon(icon, color: isEnabled ? iconColor : Colors.grey.shade400, size: size * 0.44),
+          child: Icon(icon, color: isEnabled ? iconColor : AppTheme.secondaryText(context), size: size * 0.44),
         ),
       ),
     );
@@ -692,7 +702,7 @@ class _OutlinedActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isEnabled = onTap != null;
-    final effectiveColor = isEnabled ? color : Colors.grey.shade300;
+    final effectiveColor = isEnabled ? color : AppTheme.secondaryText(context);
     return Container(
       width: size,
       height: size,
@@ -701,7 +711,7 @@ class _OutlinedActionButton extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Colors.white, effectiveColor.withValues(alpha: 0.05)],
+          colors: [AppTheme.surfaceCard(context), effectiveColor.withValues(alpha: 0.05)],
         ),
         border: Border.all(color: effectiveColor, width: 1.6),
         boxShadow: AppTheme.softShadowSmall,
@@ -738,7 +748,7 @@ class _LetterButton extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Colors.white, color.withValues(alpha: 0.06)],
+          colors: [AppTheme.surfaceCard(context), color.withValues(alpha: 0.06)],
         ),
         border: Border.all(color: color, width: 1.8),
         boxShadow: AppTheme.softShadow,
@@ -809,7 +819,7 @@ class _PollCard extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppTheme.surfaceCard(context),
         borderRadius: BorderRadius.circular(32),
         boxShadow: AppTheme.softShadow,
       ),
@@ -829,13 +839,13 @@ class _PollCard extends StatelessWidget {
                   style: GoogleFonts.inter(
                     fontWeight: FontWeight.w600,
                     fontSize: 16,
-                    color: AppTheme.slate900,
+                    color: AppTheme.primaryText(context),
                   ),
                 ),
               ),
               const SizedBox(height: 10),
               Expanded(
-                child: poll.pollType == 'ab' ? _buildAbImages() : _buildSingleImage(),
+                child: poll.pollType == 'ab' ? _buildAbImages(context) : _buildSingleImage(context),
               ),
             ],
           ),
@@ -874,7 +884,7 @@ class _PollCard extends StatelessWidget {
               onTap: canOpenProfile ? () => _openAuthorProfile(context) : null,
               child: Text(
                 poll.displayAuthorName,
-                style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 14, color: AppTheme.slate900),
+                style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 14, color: AppTheme.primaryText(context)),
               ),
             ),
           ),
@@ -901,14 +911,14 @@ class _PollCard extends StatelessWidget {
           ],
           Text(
             formatRelativeTime(poll.createdAt),
-            style: GoogleFonts.inter(fontSize: 12, color: Colors.grey.shade500, fontWeight: FontWeight.w400),
+            style: GoogleFonts.inter(fontSize: 12, color: AppTheme.secondaryText(context), fontWeight: FontWeight.w400),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildAbImages() {
+  Widget _buildAbImages(BuildContext context) {
     return Stack(
       alignment: Alignment.center,
       children: [
@@ -918,7 +928,7 @@ class _PollCard extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  _networkImage(poll.optionA?.imageUrl),
+                  _networkImage(context, poll.optionA?.imageUrl),
                   Positioned(
                     left: 10,
                     bottom: 10,
@@ -927,12 +937,12 @@ class _PollCard extends StatelessWidget {
                 ],
               ),
             ),
-            Container(height: 2, color: Colors.white),
+            Container(height: 2, color: AppTheme.surfaceCard(context)),
             Expanded(
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  _networkImage(poll.optionB?.imageUrl),
+                  _networkImage(context, poll.optionB?.imageUrl),
                   Positioned(
                     right: 10,
                     bottom: 10,
@@ -948,11 +958,11 @@ class _PollCard extends StatelessWidget {
     );
   }
 
-  Widget _buildSingleImage() {
+  Widget _buildSingleImage(BuildContext context) {
     return Stack(
       fit: StackFit.expand,
       children: [
-        _networkImage(poll.optionYes?.imageUrl),
+        _networkImage(context, poll.optionYes?.imageUrl),
         Positioned(left: 10, bottom: 10, child: _optionBadge('H', AppTheme.actionCoral, 'Hayır')),
         Positioned(
           right: 10,
@@ -1013,21 +1023,35 @@ class _PollCard extends StatelessWidget {
     );
   }
 
-  Widget _networkImage(String? url) {
-    if (url == null) return Container(color: Colors.grey.shade300);
+  Widget _networkImage(BuildContext context, String? url) {
+    if (url == null) return Container(color: AppTheme.pillBackground(context));
     return Image.network(url, fit: BoxFit.cover, width: double.infinity);
   }
 }
 
 /// Zaten oylanmis bir anket kartinin altinda, standart A/B oylama
 /// butonlarinin YERINE gosterilen premium sonuc gorunumu: iki yan yana
-/// animasyonlu ilerleme cubugu (A = mercan, B = mor gradyan) + altta
-/// toplam oy sayisi. Sonuclar get_poll_results RPC'sinden (pollResultsProvider)
-/// canli olarak cekilir.
+/// animasyonlu ilerleme cubugu (A = mercan, B = mor gradyan), aralarinda
+/// TAM MERKEZDE kalp (favori) butonu ve onun hemen altinda ortalanmis
+/// toplam oy sayisi - simetrik/dengeli bir kompozisyon icin. Sonuclar
+/// get_poll_results RPC'sinden (pollResultsProvider) canli olarak cekilir.
 class PollResultBars extends ConsumerWidget {
-  const PollResultBars({super.key, required this.poll});
+  const PollResultBars({
+    super.key,
+    required this.poll,
+    this.isFavorited = false,
+    this.onToggleFavorite,
+  });
 
   final Poll poll;
+  final bool isFavorited;
+  final VoidCallback? onToggleFavorite;
+
+  static const _heartSize = 46.0;
+  // Cubuklarin arasindaki bosluk, ortadaki kalp butonunu rahatca
+  // sigdiracak kadar genis tutuluyor ki buton hicbir cubugun uzerine
+  // binmesin.
+  static const _heartGap = _heartSize + 16;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1048,29 +1072,46 @@ class PollResultBars extends ConsumerWidget {
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Row(
+            Stack(
+              alignment: Alignment.center,
               children: [
-                Expanded(
-                  child: _AnimatedResultBar(
-                    percent: leftPercent,
-                    color: AppTheme.actionCoral,
-                    isChosen: poll.votedOptionId != null && poll.votedOptionId == optionLeft?.id,
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _AnimatedResultBar(
+                        percent: leftPercent,
+                        color: AppTheme.actionCoral,
+                        isChosen: poll.votedOptionId != null && poll.votedOptionId == optionLeft?.id,
+                      ),
+                    ),
+                    const SizedBox(width: _heartGap),
+                    Expanded(
+                      child: _AnimatedResultBar(
+                        percent: rightPercent,
+                        color: const Color(0xFF8B5CF6),
+                        isChosen: poll.votedOptionId != null && poll.votedOptionId == optionRight?.id,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _AnimatedResultBar(
-                    percent: rightPercent,
-                    color: const Color(0xFF8B5CF6),
-                    isChosen: poll.votedOptionId != null && poll.votedOptionId == optionRight?.id,
-                  ),
+                // Kalp (favori) butonu artik sag kenarda degil, iki cubugun
+                // TAM ORTASINDA duruyor.
+                _ActionButton(
+                  icon: isFavorited ? Icons.favorite : Icons.favorite_border,
+                  backgroundColor: AppTheme.mint,
+                  iconColor: Colors.white,
+                  size: _heartSize,
+                  onTap: onToggleFavorite,
                 ),
               ],
             ),
-            const SizedBox(height: 7),
+            const SizedBox(height: 8),
+            // "Toplam X Oy" yazisi, ortadaki kalp butonuna gore ortalanmis
+            // sekilde tam merkezde - artik kenara kaymiyor.
             Text(
               'Toplam ${_formatVoteCount(totalVotes)} Oy',
-              style: GoogleFonts.inter(fontSize: 11.5, color: Colors.grey.shade500, fontWeight: FontWeight.w500),
+              textAlign: TextAlign.center,
+              style: GoogleFonts.inter(fontSize: 11.5, color: AppTheme.secondaryText(context), fontWeight: FontWeight.w500),
             ),
           ],
         );
@@ -1102,24 +1143,34 @@ class _AnimatedResultBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final clampedPercent = percent.clamp(0.0, 100.0);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Container(
       height: 46,
+      // Secili/oylanmis cubugu artik kalin bir cerceve ile degil, hafif bir
+      // golge farkiyla vurguluyoruz - bos/dolmamis kisimda ASLA kenarlik
+      // (Border) yok, cam gibi puruzsuz bir gorunum icin.
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
-        boxShadow: AppTheme.softShadowSmall,
-        border: isChosen ? Border.all(color: color, width: 2) : null,
+        boxShadow: isChosen
+            ? [BoxShadow(color: color.withValues(alpha: 0.35), blurRadius: 16, offset: const Offset(0, 4))]
+            : AppTheme.softShadowSmall,
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(24),
         child: Stack(
-          alignment: Alignment.center,
+          // KRITIK DUZELTME: Stack'in kendi hizalamasi Alignment.center
+          // oldugunda, asagidaki FractionallySizedBox kucuk bir widthFactor
+          // ile kendi genisligini kisalttiginda Stack onu ORTAYA hizaliyor -
+          // bu da dolgunun soldan degil ortadan baslayip acilmis gibi
+          // gorunmesine sebep oluyordu. Alignment.centerLeft ile dolgu
+          // her zaman sol kenardan baslayip saga dogru akiyor.
+          alignment: Alignment.centerLeft,
           children: [
-            // Buzlu cam / cok acik seffaf gri zemin.
-            BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-              child: Container(color: Colors.grey.shade200.withValues(alpha: 0.55)),
-            ),
+            // Cam gibi puruzsuz, ASLA kut beyaz/siyah olmayan yari-saydam
+            // gri zemin - acik modda cok hafif, koyu modda biraz daha
+            // yogun transparan gri.
+            Container(color: Colors.grey.withValues(alpha: isDark ? 0.2 : 0.1)),
             // Oy oranina gore, uygulamanin ana gradyan renkleriyle dolan kisim.
             TweenAnimationBuilder<double>(
               tween: Tween(begin: 0, end: clampedPercent / 100),
@@ -1142,17 +1193,22 @@ class _AnimatedResultBar extends StatelessWidget {
               },
             ),
             // Yuzde metni: dolgu >= %50 iken beyaz (renkli zemin uzerinde),
-            // aksi halde koyu (buzlu cam zemin uzerinde) - her durumda okunakli.
-            TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0, end: clampedPercent),
-              duration: const Duration(milliseconds: 900),
-              curve: Curves.easeOutCubic,
-              builder: (context, value, _) => Text(
-                '%${value.round()}',
-                style: GoogleFonts.poppins(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 15,
-                  color: value >= 50 ? Colors.white : AppTheme.slate900,
+            // aksi halde koyu (cam zemin uzerinde) - her durumda okunakli.
+            // Stack'in hizalamasi artik centerLeft oldugu icin metin burada
+            // ACIKCA ortalanir - aksi halde sola yapisirdi.
+            Align(
+              alignment: Alignment.center,
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: clampedPercent),
+                duration: const Duration(milliseconds: 900),
+                curve: Curves.easeOutCubic,
+                builder: (context, value, _) => Text(
+                  '%${value.round()}',
+                  style: GoogleFonts.poppins(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 15,
+                    color: value >= 50 ? Colors.white : AppTheme.primaryText(context),
+                  ),
                 ),
               ),
             ),

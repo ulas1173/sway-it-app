@@ -114,7 +114,7 @@ class _ProfileTabs extends ConsumerWidget {
                 padding: const EdgeInsets.all(3),
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: Colors.white,
+                  color: AppTheme.surfaceCard(context),
                   border: Border.all(color: scheme.primary.withValues(alpha: 0.16), width: 1.5),
                   boxShadow: AppTheme.softShadowSmall,
                 ),
@@ -137,7 +137,7 @@ class _ProfileTabs extends ConsumerWidget {
               Container(
                 margin: const EdgeInsets.symmetric(horizontal: 20),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: AppTheme.surfaceCard(context),
                   borderRadius: BorderRadius.circular(20),
                   boxShadow: AppTheme.softShadowSmall,
                 ),
@@ -314,12 +314,12 @@ class _FollowStatCounter extends StatelessWidget {
           children: [
             Text(
               '${value ?? '–'}',
-              style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w600, color: AppTheme.slate900),
+              style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w600, color: AppTheme.primaryText(context)),
             ),
             const SizedBox(height: 2),
             Text(
               label,
-              style: GoogleFonts.inter(fontSize: 12, color: Colors.grey.shade500, fontWeight: FontWeight.w500),
+              style: GoogleFonts.inter(fontSize: 12, color: AppTheme.secondaryText(context), fontWeight: FontWeight.w500),
             ),
           ],
         ),
@@ -347,13 +347,13 @@ class _StatCounter extends StatelessWidget {
           children: [
             Text(
               '${value ?? '–'}',
-              style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.w600, color: AppTheme.slate900),
+              style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.w600, color: AppTheme.primaryText(context)),
             ),
             const SizedBox(height: 3),
             Text(
               label,
               textAlign: TextAlign.center,
-              style: GoogleFonts.inter(fontSize: 11, color: Colors.grey.shade500, fontWeight: FontWeight.w500),
+              style: GoogleFonts.inter(fontSize: 11, color: AppTheme.secondaryText(context), fontWeight: FontWeight.w500),
             ),
           ],
         ),
@@ -368,7 +368,7 @@ class _StatDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(width: 1, height: 30, color: Colors.grey.shade200);
+    return Container(width: 1, height: 30, color: AppTheme.hairline(context));
   }
 }
 
@@ -419,72 +419,62 @@ class _ProfileTabSelectorState extends State<_ProfileTabSelector> {
   Widget build(BuildContext context) {
     final selectedIndex = widget.controller.index;
 
+    // KRITIK DUZELTME: eskiden secili arka plan kapsulu bir Stack icinde
+    // ayri/dar bir Container olarak konumlandiriliyordu ve sadece metnin
+    // etrafini sariyordu. Artik her sekme, Row icinde bir Expanded'in
+    // TAMAMINI dolduran kendi AnimatedContainer'ina sahip - boylece
+    // "kutucuk" her zaman kendisine ayrilan o esit alanin tamamini
+    // (width: double.infinity) kaplar, sadece metni degil.
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Container(
         height: 46,
         padding: const EdgeInsets.all(4),
         decoration: BoxDecoration(
-          color: const Color(0xFFEDEFF4),
+          color: AppTheme.pillBackground(context),
           borderRadius: BorderRadius.circular(18),
         ),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final segmentWidth = constraints.maxWidth / _segments.length;
-            return Stack(
-              children: [
-                AnimatedAlign(
+        child: Row(
+          children: List.generate(_segments.length, (index) {
+            final isSelected = index == selectedIndex;
+            final (icon, label) = _segments[index];
+            final inactiveColor = AppTheme.secondaryText(context);
+            return Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => widget.controller.animateTo(index),
+                child: AnimatedContainer(
                   duration: const Duration(milliseconds: 250),
                   curve: Curves.easeOutCubic,
-                  alignment: Alignment(
-                    -1 +
-                        selectedIndex *
-                            (_segments.length > 1 ? 2 / (_segments.length - 1) : 0),
-                    0,
+                  width: double.infinity,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: isSelected ? AppTheme.pillSelected(context) : Colors.transparent,
+                    borderRadius: BorderRadius.circular(14),
+                    boxShadow: isSelected ? AppTheme.softShadowSmall : null,
                   ),
-                  child: Container(
-                    width: segmentWidth,
-                    height: double.infinity,
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(14),
-                      boxShadow: AppTheme.softShadowSmall,
-                    ),
-                  ),
-                ),
-                Row(
-                  children: List.generate(_segments.length, (index) {
-                    final isSelected = index == selectedIndex;
-                    final (icon, label) = _segments[index];
-                    return Expanded(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => widget.controller.animateTo(index),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(icon, size: 15, color: isSelected ? AppTheme.coral : Colors.grey.shade500),
-                            const SizedBox(width: 4),
-                            Flexible(
-                              child: Text(
-                                label,
-                                overflow: TextOverflow.ellipsis,
-                                style: GoogleFonts.inter(
-                                  fontSize: 11,
-                                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                                  color: isSelected ? AppTheme.slate900 : Colors.grey.shade500,
-                                ),
-                              ),
-                            ),
-                          ],
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(icon, size: 15, color: isSelected ? AppTheme.coral : inactiveColor),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          label,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.inter(
+                            fontSize: 11,
+                            fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                            color: isSelected ? AppTheme.primaryText(context) : inactiveColor,
+                          ),
                         ),
                       ),
-                    );
-                  }),
+                    ],
+                  ),
                 ),
-              ],
+              ),
             );
-          },
+          }),
         ),
       ),
     );
@@ -510,7 +500,9 @@ class _PollGridTab extends ConsumerWidget {
     return pollsAsync.when(
       data: (polls) {
         if (polls.isEmpty) {
-          return Center(child: Text(emptyText, style: const TextStyle(color: Colors.grey)));
+          return Center(
+            child: Text(emptyText, style: TextStyle(color: AppTheme.secondaryText(context))),
+          );
         }
         return GridView.builder(
           padding: const EdgeInsets.all(2),
@@ -542,7 +534,12 @@ class _VoteHistoryGridTab extends ConsumerWidget {
     return historyAsync.when(
       data: (entries) {
         if (entries.isEmpty) {
-          return const Center(child: Text('Henüz sonuçlanmış bir sway yok.'));
+          return Center(
+            child: Text(
+              'Henüz sonuçlanmış bir sway yok.',
+              style: TextStyle(color: AppTheme.secondaryText(context)),
+            ),
+          );
         }
         return GridView.builder(
           padding: const EdgeInsets.all(2),
@@ -588,7 +585,7 @@ class _PollGridItem extends ConsumerWidget {
         children: [
           thumbnailUrl != null
               ? Image.network(thumbnailUrl, fit: BoxFit.cover)
-              : Container(color: Colors.grey.shade300),
+              : Container(color: AppTheme.pillBackground(context)),
           if (poll.pollType == 'ab')
             Positioned(
               top: 4,
@@ -673,7 +670,7 @@ class _PollPreviewSheet extends ConsumerWidget {
                               borderRadius: BorderRadius.circular(12),
                               child: o.imageUrl != null
                                   ? Image.network(o.imageUrl!, fit: BoxFit.cover)
-                                  : Container(color: Colors.grey.shade300),
+                                  : Container(color: AppTheme.pillBackground(context)),
                             ),
                           ),
                         ))

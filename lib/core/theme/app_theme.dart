@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 /// SwayIt'in görsel kimliği: Aydınlık Mod = canlı/modern (Mercan, Gök Mavisi,
-/// Kehribar, Karmin, Zümrüt Yeşili). Koyu Mod = Slate 900 arka plan üzerinde
-/// neon vurgular (Neon Fuşya, Neon Camgöbeği, Neon Sarı).
+/// Kehribar, Karmin, Zümrüt Yeşili). Koyu Mod = Instagram/Twitter'in modern
+/// iOS standardına uygun gerçek OLED siyahı + katmanlı derin gri yüzeyler
+/// üzerinde neon vurgular (Neon Fuşya, Neon Camgöbeği, Neon Sarı).
 ///
 /// Tipografi: başlıklarda "Baloo 2" (yuvarlak, samimi, karakterli - genç/
 /// sosyal bir karar-verme uygulamasına uygun), gövde metninde "Inter"
@@ -22,14 +23,69 @@ class AppTheme {
   static const mint = Color(0xFF2EC4B6); // Nane (favori/kalp)
 
   /// Modern, ferah ve neredeyse beyaz buz-gri sayfa zemini (saf beyaz degil,
-  /// premium/temiz bir his icin cok hafif mavimsi bir ton).
-  static const lightBackground = Color(0xFFF6F7FB);
+  /// prototipe uygun, luks/ferah bir his icin cok hafif grimsi/buz mavisi
+  /// kirik beyaz bir ton). Kartlar/AppBar/Bottom nav BUNDAN ayrismak icin
+  /// tam beyaz (Colors.white) kullanir - boylece yuzeyler zeminden net
+  /// bir sekilde one cikar.
+  static const lightBackground = Color(0xFFF4F6F9);
+
+  /// Aydinlik modda basliklarin/metinlerin rengi: cok koyu gri/lacivert -
+  /// maksimum okunabilirlik icin.
+  static const lightInk = Color(0xFF1C1C1E);
 
   // Koyu mod - Slate 900 + neon vurgular
   static const slate900 = Color(0xFF0F172A);
   static const neonFuchsia = Color(0xFFFF3DB0);
   static const neonCyan = Color(0xFF22F2E5);
   static const neonYellow = Color(0xFFF6FF3D);
+
+  // Koyu mod - iOS/Instagram/Twitter tarzi OLED palet. Eski lacivert
+  // (slate900) zemin tamamen kaldirilip, gercek OLED siyahi + katmanli
+  // "elevated dark grey" yuzeyler ile degistirildi.
+  /// Ana sayfa zemini: tam OLED siyahi.
+  static const oledBlack = Color(0xFF000000);
+  /// Alt navigasyon / app bar gibi zeminden hafifce ayrisan yuzeyler.
+  static const darkSurface = Color(0xFF0A0A0A);
+  /// Kartlar, hap'lar (chip) ve Container'lar icin iOS'un standart
+  /// "elevated dark grey" tonu.
+  static const darkCard = Color(0xFF1C1C1E);
+  /// Secili/aktif durumdaki hafif daha acik ikinci katman (segmented
+  /// control'deki secili hap gibi) - darkCard'dan bir ton acik.
+  static const darkCardElevated = Color(0xFF2C2C2E);
+  /// Yuzeyleri ayiran cok ince, zarif sinir cizgisi rengi.
+  static const darkBorder = Color(0xFF262626);
+  /// Koyu modda ikincil (daha soluk) metin rengi - okunabilirlik icin
+  /// saf griden biraz daha acik.
+  static const darkSecondaryText = Color(0xFFB3B3B3);
+
+  /// Kart/yuzey rengi: Aydinlik modda beyaz, Koyu modda iOS'un standart
+  /// derin grisi (darkCard). Container/Card gibi yapilarda sabit
+  /// `Colors.white` yerine bunu kullanarak koyu modda "kor edici beyaz"
+  /// hatasini onluyoruz.
+  static Color surfaceCard(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark ? darkCard : Colors.white;
+
+  /// Segmented control / kapsul-secici gibi elemanlarin ARKA PLANI
+  /// (secili olmayan zemin).
+  static Color pillBackground(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark ? darkCard : const Color(0xFFEDEFF4);
+
+  /// Segmented control icindeki SECILI hap - pillBackground'dan bir ton
+  /// daha acik/ayrisan.
+  static Color pillSelected(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark ? darkCardElevated : Colors.white;
+
+  /// Yuzeylerin uzerindeki birincil metin/ikon rengi (tam beyaz / cok koyu gri).
+  static Color primaryText(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark ? Colors.white : lightInk;
+
+  /// Yuzeylerin uzerindeki ikincil (daha soluk) metin/ikon rengi.
+  static Color secondaryText(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark ? darkSecondaryText : Colors.grey.shade500;
+
+  /// Kartlar arasi ince ayrac / sinir cizgisi rengi.
+  static Color hairline(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark ? darkBorder : Colors.grey.shade200;
 
   // Sway ekranindaki aksiyon butonlari: prototiple ayni tonlar (A = mercan,
   // B = canli mavi, geri-al = soluk gri, favori = nane).
@@ -51,7 +107,7 @@ class AppTheme {
   ];
 
   static TextTheme _brandedTextTheme(Brightness brightness) {
-    final baseColor = brightness == Brightness.dark ? Colors.white : slate900;
+    final baseColor = brightness == Brightness.dark ? Colors.white : lightInk;
     final base = brightness == Brightness.dark ? ThemeData.dark().textTheme : ThemeData.light().textTheme;
 
     // Baloo2'nin yuvarlak/kalin karakteri eski nesil bir his verdigi icin
@@ -80,16 +136,20 @@ class AppTheme {
       useMaterial3: true,
       brightness: Brightness.light,
       colorScheme: colorScheme,
+      // Prototipteki gibi: kut/saf beyaz DEGIL, cok hafif grimsi/buz mavisi
+      // kirik beyaz bir zemin - kartlar/AppBar/bottom nav (tam beyaz) bu
+      // zeminden bariz sekilde ayrisir.
       scaffoldBackgroundColor: lightBackground,
       textTheme: _brandedTextTheme(Brightness.light),
       appBarTheme: AppBarTheme(
         centerTitle: true,
         elevation: 0,
-        backgroundColor: lightBackground,
+        // Ust bar (AppBar), zeminden ayrismasi icin tam beyaz.
+        backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
-        foregroundColor: slate900,
+        foregroundColor: lightInk,
         titleTextStyle: GoogleFonts.poppins(
-            fontWeight: FontWeight.w600, fontSize: 19, color: slate900),
+            fontWeight: FontWeight.w600, fontSize: 19, color: lightInk),
       ),
       cardTheme: CardThemeData(
         elevation: 0,
@@ -105,11 +165,15 @@ class AppTheme {
           textStyle: GoogleFonts.inter(fontWeight: FontWeight.w600),
         ),
       ),
+      // Alt navigasyon: zeminden ayrismasi icin tam beyaz zemin + cok
+      // hafif/yumusak bir golge (softShadow, ilgili sayfada uygulaniyor).
       navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: Colors.white,
         indicatorColor: coral.withValues(alpha: 0.2),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       ),
       chipTheme: ChipThemeData(
+        backgroundColor: Colors.white,
         selectedColor: coral.withValues(alpha: 0.2),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       ),
@@ -123,45 +187,85 @@ class AppTheme {
     ).copyWith(
       secondary: neonCyan,
       tertiary: neonYellow,
-      surface: slate900,
+      surface: darkCard,
+      surfaceContainerHighest: darkCardElevated,
+      onSurface: Colors.white,
     );
 
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
       colorScheme: colorScheme,
-      scaffoldBackgroundColor: slate900,
+      // Instagram/Twitter'in modern iOS koyu mod standardi: lacivert
+      // (slate900) yerine tam OLED siyahi.
+      scaffoldBackgroundColor: oledBlack,
+      cardColor: darkCard,
+      dividerColor: darkBorder,
       textTheme: _brandedTextTheme(Brightness.dark),
       appBarTheme: AppBarTheme(
         centerTitle: true,
         elevation: 0,
-        backgroundColor: slate900,
+        backgroundColor: oledBlack,
         surfaceTintColor: Colors.transparent,
         titleTextStyle: GoogleFonts.poppins(
             fontWeight: FontWeight.w600, fontSize: 19, color: Colors.white),
       ),
+      // KRITIK DUZELTME: koyu modda kartlarda ARTIK kenarlik (border)
+      // kullanilmiyor - "kut cizgiler yerine derinlik hissi" icin ayrisim
+      // sadece renk katmanlamasi (oledBlack zemin -> darkCard yuzey) ve
+      // yumusak golge ile saglaniyor.
       cardTheme: CardThemeData(
         elevation: 0,
-        color: const Color(0xFF1E293B), // slate-800
+        color: darkCard, // iOS standart "elevated dark grey"
         surfaceTintColor: Colors.transparent,
-        shadowColor: Colors.black.withValues(alpha: 0.35),
+        shadowColor: Colors.black.withValues(alpha: 0.5),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       ),
+      // Bos-durum ekranlarindaki "Yenile" gibi butonlar zifiri siyah
+      // zeminde sirtmasin diye: koyu gri/yari-saydam ("cam efekti") zemin +
+      // ana vurgu renginde (neonFuchsia) yazi/ikon.
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
+          backgroundColor: darkCardElevated,
+          foregroundColor: neonFuchsia,
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(28),
+            side: BorderSide(color: neonFuchsia.withValues(alpha: 0.25)),
+          ),
           textStyle: GoogleFonts.inter(fontWeight: FontWeight.w600),
         ),
       ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: Colors.white,
+          side: const BorderSide(color: darkBorder),
+        ),
+      ),
+      // Alt navigasyon: acik gri kalma hatasi duzeltildi - tamamen siyah/
+      // cok koyu gri zemin + ustte ince zarif bir sinir cizgisi.
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: const Color(0xFF1E293B),
+        backgroundColor: darkSurface,
         indicatorColor: neonFuchsia.withValues(alpha: 0.3),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       ),
       chipTheme: ChipThemeData(
+        backgroundColor: darkCard,
         selectedColor: neonCyan.withValues(alpha: 0.25),
+        labelStyle: GoogleFonts.inter(color: Colors.white),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: darkCard,
+        surfaceTintColor: Colors.transparent,
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: darkCard,
+        surfaceTintColor: Colors.transparent,
+      ),
+      snackBarTheme: const SnackBarThemeData(
+        backgroundColor: darkCardElevated,
+        contentTextStyle: TextStyle(color: Colors.white),
       ),
     );
   }

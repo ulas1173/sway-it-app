@@ -122,7 +122,6 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
     });
 
     return Scaffold(
-      backgroundColor: AppTheme.lightBackground,
       appBar: AppBar(title: const Text('Profili Düzenle')),
       body: profileAsync.when(
         data: (_) => _buildBody(),
@@ -149,13 +148,13 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
             _BubbleField(
               child: TextFormField(
                 controller: _usernameController,
-                style: GoogleFonts.inter(fontSize: 14, color: AppTheme.slate900, fontWeight: FontWeight.w500),
+                style: GoogleFonts.inter(fontSize: 14, color: AppTheme.primaryText(context), fontWeight: FontWeight.w500),
                 decoration: InputDecoration(
                   border: InputBorder.none,
                   isDense: true,
                   prefixText: '@',
                   hintText: 'kullanici_adi',
-                  hintStyle: GoogleFonts.inter(color: Colors.grey.shade400, fontSize: 14),
+                  hintStyle: GoogleFonts.inter(color: AppTheme.secondaryText(context), fontSize: 14),
                 ),
                 maxLength: 24,
                 onChanged: (_) {
@@ -178,7 +177,7 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
               padding: const EdgeInsets.only(left: 4),
               child: Text(
                 'Sadece harf, rakam, nokta (.) ve alt çizgi (_) içerebilir.',
-                style: GoogleFonts.inter(fontSize: 12, color: Colors.grey.shade500),
+                style: GoogleFonts.inter(fontSize: 12, color: AppTheme.secondaryText(context)),
               ),
             ),
             if (_usernameError != null)
@@ -218,7 +217,7 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
               padding: const EdgeInsets.all(3),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: Colors.white,
+                color: AppTheme.surfaceCard(context),
                 boxShadow: AppTheme.softShadow,
               ),
               child: UserAvatar(userId: _userId, radius: 48),
@@ -247,7 +246,7 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
         const SizedBox(height: 4),
         Text(
           'JPG, PNG veya WEBP - en fazla 5 MB',
-          style: GoogleFonts.inter(fontSize: 12, color: Colors.grey.shade500),
+          style: GoogleFonts.inter(fontSize: 12, color: AppTheme.secondaryText(context)),
         ),
       ],
     );
@@ -265,13 +264,14 @@ class _SectionLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 15, color: AppTheme.slate900),
+      style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 15, color: AppTheme.primaryText(context)),
     );
   }
 }
 
-/// Beyaz zeminli, yuvarlak koseli, yumusak golgeli "hap" alan - form
-/// elemanlari icin proje genelindeki ortak gorunum.
+/// Yuzey renginin (aydinlikta beyaz, koyuda iOS derin grisi) kullanildigi,
+/// yuvarlak koseli, yumusak golgeli "hap" alan - form elemanlari icin
+/// proje genelindeki ortak gorunum.
 class _BubbleField extends StatelessWidget {
   const _BubbleField({required this.child});
 
@@ -282,7 +282,7 @@ class _BubbleField extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppTheme.surfaceCard(context),
         borderRadius: BorderRadius.circular(16),
         boxShadow: AppTheme.softShadowSmall,
       ),

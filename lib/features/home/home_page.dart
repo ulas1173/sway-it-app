@@ -40,6 +40,8 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Scaffold(
       body: IndexedStack(index: _index, children: _pages),
       // Not: golge (boxShadow) DecoratedBox'a degil, sadece gradyanli daireye
@@ -78,9 +80,18 @@ class _HomePageState extends State<HomePage> {
           filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
           child: Container(
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.72),
-              boxShadow: AppTheme.softShadow,
-              border: Border(top: BorderSide(color: Colors.white.withValues(alpha: 0.6), width: 1)),
+              // Koyu modda: OLED zeminden derin antrasit gri (darkCard) ile
+              // AYRISAN ama kenarliksiz bir yuzey - "kut cizgi" yerine
+              // derinlik hissi golge ile veriliyor. Aydinlik modda ise
+              // prototipe uygun sekilde TAM beyaz (Colors.white) - ana
+              // zeminden (lightBackground) net bir sekilde ayrisir + cok
+              // hafif/yumusak bir golge.
+              color: isDark ? AppTheme.darkCard : Colors.white,
+              boxShadow: isDark
+                  ? const [
+                      BoxShadow(color: Color(0x33000000), blurRadius: 20, offset: Offset(0, -4)),
+                    ]
+                  : AppTheme.softShadow,
             ),
             child: BottomAppBar(
               shape: const CircularNotchedRectangle(),
@@ -147,7 +158,10 @@ class _NavIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = isSelected ? AppTheme.coral : Colors.grey.shade400;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    // Aktif ikon: ana tema rengi (coral). Inaktif ikon: okunakli gri -
+    // koyu modda darkSecondaryText (#8E8E93), aydinlik modda standart gri.
+    final color = isSelected ? AppTheme.coral : (isDark ? AppTheme.darkSecondaryText : Colors.grey.shade400);
 
     return InkWell(
       onTap: onTap,

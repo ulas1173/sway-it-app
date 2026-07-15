@@ -160,7 +160,7 @@ class _CategoryChipsBar extends StatelessWidget {
                         colors: [AppTheme.coral, Color(0xFF8B5CF6)],
                       )
                     : null,
-                color: isSelected ? null : const Color(0xFFEDEFF4),
+                color: isSelected ? null : AppTheme.pillBackground(context),
                 borderRadius: BorderRadius.circular(20),
                 boxShadow: isSelected
                     ? [BoxShadow(color: AppTheme.coral.withValues(alpha: 0.28), blurRadius: 16, offset: const Offset(0, 6))]
@@ -172,7 +172,7 @@ class _CategoryChipsBar extends StatelessWidget {
                 style: GoogleFonts.inter(
                   fontSize: 13,
                   fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                  color: isSelected ? Colors.white : Colors.grey.shade600,
+                  color: isSelected ? Colors.white : AppTheme.secondaryText(context),
                 ),
               ),
             ),
@@ -195,7 +195,12 @@ class _CategoryGrid extends ConsumerWidget {
     return feedAsync.when(
       data: (polls) {
         if (polls.isEmpty) {
-          return const Center(child: Text('Bu kategoride henüz anket yok.'));
+          return Center(
+            child: Text(
+              'Bu kategoride henüz anket yok.',
+              style: TextStyle(color: AppTheme.secondaryText(context)),
+            ),
+          );
         }
         return PollGrid(polls: polls);
       },
@@ -254,7 +259,7 @@ class _GridPollCard extends StatelessWidget {
             children: [
               thumbnailUrl != null
                   ? Image.network(thumbnailUrl, fit: BoxFit.cover)
-                  : Container(color: Colors.grey.shade200),
+                  : Container(color: AppTheme.pillBackground(context)),
               if (poll.pollType == 'ab')
                 Positioned(
                   top: 8,

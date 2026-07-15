@@ -127,14 +127,14 @@ class CoinBalanceChip extends ConsumerWidget {
               balanceAsync.when(
                 data: (value) => Text(
                   '${value ?? 0}',
-                  style: GoogleFonts.inter(color: AppTheme.slate900, fontWeight: FontWeight.w600, fontSize: 14),
+                  style: GoogleFonts.inter(color: AppTheme.lightInk, fontWeight: FontWeight.w600, fontSize: 14),
                 ),
                 loading: () => const SizedBox(
                   width: 11,
                   height: 11,
                   child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.amber),
                 ),
-                error: (_, _) => const Icon(Icons.error_outline, size: 13, color: AppTheme.slate900),
+                error: (_, _) => const Icon(Icons.error_outline, size: 13, color: AppTheme.lightInk),
               ),
             ],
           ),
@@ -219,7 +219,7 @@ class ProfileListTile extends StatelessWidget {
       leading: UserAvatar(userId: profile.id, radius: 20),
       title: Text(
         profile.username,
-        style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 14, color: AppTheme.slate900),
+        style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 14, color: AppTheme.primaryText(context)),
       ),
     );
   }

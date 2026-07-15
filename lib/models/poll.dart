@@ -43,6 +43,13 @@ class Poll {
   /// "senin secimin" oldugunu vurgulamak icin kullanilir).
   final String? votedOptionId;
 
+  /// Bu kullanici bu anketi favorilerine eklemis mi? Kart olusturulurken
+  /// (veya swipe feed cekilirken) poll_favorites tablosundan onceden
+  /// okunup buraya isaretlenir - boylece kalp butonu ekrana ilk geldiginde
+  /// dogru (dolu/bos) durumda gorunur, sadece yerel/gecici bir Set'e
+  /// guvenilmez.
+  final bool isFavorited;
+
   const Poll({
     required this.id,
     required this.authorId,
@@ -57,6 +64,7 @@ class Poll {
     this.authorUsername,
     this.isVoted = false,
     this.votedOptionId,
+    this.isFavorited = false,
   });
 
   /// Anket sonuclanmis mi? (suresi dolmus VEYA sahibi erken kapatmis)
@@ -80,6 +88,7 @@ class Poll {
     String? authorUsername,
     bool isVoted = false,
     String? votedOptionId,
+    bool isFavorited = false,
   }) =>
       Poll(
         id: json['id'] as String,
@@ -95,6 +104,27 @@ class Poll {
         options: options,
         isVoted: isVoted,
         votedOptionId: votedOptionId,
+        isFavorited: isFavorited,
+      );
+
+  /// Ayni Poll'un sadece favori durumu degismis bir kopyasini uretir -
+  /// kalp butonuna basildiginda yerel state'i (optimistic update) Poll
+  /// nesnesinin kendisi uzerinden tutmak icin kullanilir.
+  Poll copyWithFavorited(bool favorited) => Poll(
+        id: id,
+        authorId: authorId,
+        pollType: pollType,
+        question: question,
+        categoryId: categoryId,
+        isAnonymous: isAnonymous,
+        closesAt: closesAt,
+        closedAt: closedAt,
+        createdAt: createdAt,
+        options: options,
+        authorUsername: authorUsername,
+        isVoted: isVoted,
+        votedOptionId: votedOptionId,
+        isFavorited: favorited,
       );
 }
 

@@ -104,7 +104,6 @@ class _PollCreatePageState extends ConsumerState<PollCreatePage> {
     final categoriesAsync = ref.watch(categoriesProvider);
 
     return Scaffold(
-      backgroundColor: AppTheme.lightBackground,
       appBar: AppBar(title: const Text('Anket Oluştur')),
       body: Form(
         key: _formKey,
@@ -133,9 +132,9 @@ class _PollCreatePageState extends ConsumerState<PollCreatePage> {
                     border: InputBorder.none,
                     isDense: true,
                     hintText: 'Bir kategori seç',
-                    hintStyle: GoogleFonts.inter(color: Colors.grey.shade400, fontSize: 14),
+                    hintStyle: GoogleFonts.inter(color: AppTheme.secondaryText(context), fontSize: 14),
                   ),
-                  style: GoogleFonts.inter(fontSize: 14, color: AppTheme.slate900, fontWeight: FontWeight.w500),
+                  style: GoogleFonts.inter(fontSize: 14, color: AppTheme.primaryText(context), fontWeight: FontWeight.w500),
                   items: categories
                       .map((c) => DropdownMenuItem(value: c.id, child: Text(c.name)))
                       .toList(),
@@ -155,12 +154,12 @@ class _PollCreatePageState extends ConsumerState<PollCreatePage> {
             _BubbleField(
               child: TextFormField(
                 controller: _questionController,
-                style: GoogleFonts.inter(fontSize: 14, color: AppTheme.slate900, fontWeight: FontWeight.w500),
+                style: GoogleFonts.inter(fontSize: 14, color: AppTheme.primaryText(context), fontWeight: FontWeight.w500),
                 decoration: InputDecoration(
                   border: InputBorder.none,
                   isDense: true,
                   hintText: 'Örn: Mezuniyet balosu için hangisi?',
-                  hintStyle: GoogleFonts.inter(color: Colors.grey.shade400, fontSize: 14),
+                  hintStyle: GoogleFonts.inter(color: AppTheme.secondaryText(context), fontSize: 14),
                 ),
                 maxLength: 200,
                 maxLines: 2,
@@ -183,12 +182,12 @@ class _PollCreatePageState extends ConsumerState<PollCreatePage> {
                       children: [
                         Text(
                           'Anonim paylaş',
-                          style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 14, color: AppTheme.slate900),
+                          style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 14, color: AppTheme.primaryText(context)),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           'Adın diğer kullanıcılara gösterilmez',
-                          style: GoogleFonts.inter(fontSize: 12, color: Colors.grey.shade500, fontWeight: FontWeight.w400),
+                          style: GoogleFonts.inter(fontSize: 12, color: AppTheme.secondaryText(context), fontWeight: FontWeight.w400),
                         ),
                       ],
                     ),
@@ -266,13 +265,14 @@ class _SectionLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 15, color: AppTheme.slate900),
+      style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 15, color: AppTheme.primaryText(context)),
     );
   }
 }
 
-/// Beyaz zeminli, yuvarlak kosell, cok yumusak golgeli "hap/bubble" kapsayici -
-/// text field'lar, dropdown ve switch satiri gibi form elemanlari icin ortak
+/// Yuzey renginin (aydinlikta beyaz, koyuda iOS derin grisi) kullanildigi,
+/// yuvarlak koseli, cok yumusak golgeli "hap/bubble" kapsayici - text
+/// field'lar, dropdown ve switch satiri gibi form elemanlari icin ortak
 /// modern gorunum.
 class _BubbleField extends StatelessWidget {
   const _BubbleField({required this.child, this.padding});
@@ -285,7 +285,7 @@ class _BubbleField extends StatelessWidget {
     return Container(
       padding: padding ?? const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppTheme.surfaceCard(context),
         borderRadius: BorderRadius.circular(16),
         boxShadow: AppTheme.softShadowSmall,
       ),
@@ -316,7 +316,7 @@ class _PollTypeSegmentedControl extends StatelessWidget {
       height: 48,
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: const Color(0xFFEDEFF4),
+        color: AppTheme.pillBackground(context),
         borderRadius: BorderRadius.circular(20),
       ),
       child: LayoutBuilder(
@@ -332,7 +332,7 @@ class _PollTypeSegmentedControl extends StatelessWidget {
                   width: segmentWidth,
                   height: double.infinity,
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: AppTheme.pillSelected(context),
                     borderRadius: BorderRadius.circular(16),
                     boxShadow: AppTheme.softShadowSmall,
                   ),
@@ -352,7 +352,7 @@ class _PollTypeSegmentedControl extends StatelessWidget {
                           style: GoogleFonts.inter(
                             fontSize: 12.5,
                             fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                            color: isSelected ? AppTheme.slate900 : Colors.grey.shade500,
+                            color: isSelected ? AppTheme.primaryText(context) : AppTheme.secondaryText(context),
                           ),
                         ),
                       ),
@@ -400,7 +400,7 @@ class _ImagePickerTile extends StatelessWidget {
           child: Container(
             height: 160,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppTheme.surfaceCard(context),
               borderRadius: BorderRadius.circular(24),
               boxShadow: AppTheme.softShadow,
             ),
@@ -427,7 +427,7 @@ class _ImagePickerTile extends StatelessWidget {
                         Text(
                           label,
                           textAlign: TextAlign.center,
-                          style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w500, color: Colors.grey.shade600),
+                          style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.secondaryText(context)),
                         ),
                       ],
                     ),
@@ -460,10 +460,10 @@ class _ImagePickerTile extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
             child: TextField(
               controller: labelController,
-              style: GoogleFonts.inter(fontSize: 13, color: AppTheme.slate900, fontWeight: FontWeight.w500),
+              style: GoogleFonts.inter(fontSize: 13, color: AppTheme.primaryText(context), fontWeight: FontWeight.w500),
               decoration: InputDecoration(
                 hintText: 'Etiket (opsiyonel)',
-                hintStyle: GoogleFonts.inter(color: Colors.grey.shade400, fontSize: 13),
+                hintStyle: GoogleFonts.inter(color: AppTheme.secondaryText(context), fontSize: 13),
                 border: InputBorder.none,
                 isDense: true,
               ),
@@ -498,7 +498,7 @@ class _GradientSubmitButton extends StatelessWidget {
                 colors: [AppTheme.coral, Color(0xFF8B5CF6)],
               )
             : null,
-        color: enabled ? null : Colors.grey.shade300,
+        color: enabled ? null : AppTheme.pillBackground(context),
         boxShadow: enabled
             ? [BoxShadow(color: AppTheme.coral.withValues(alpha: 0.32), blurRadius: 25, spreadRadius: 0, offset: const Offset(0, 10))]
             : null,
