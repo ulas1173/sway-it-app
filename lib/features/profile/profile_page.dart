@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/auth/auth_providers.dart';
+import '../../core/profile/block_repository.dart';
 import '../../core/profile/follow_repository.dart';
 import '../../core/profile/profile_providers.dart';
 import '../../core/supabase/supabase_service.dart';
@@ -11,6 +12,7 @@ import '../../core/theme/app_widgets.dart';
 import '../../core/theme/theme_mode_provider.dart';
 import '../../models/poll.dart';
 import '../preferences/category_preferences_page.dart';
+import 'blocked_users_page.dart';
 import 'edit_profile_page.dart';
 import 'follow_list_page.dart';
 import 'poll_preview_card.dart';
@@ -29,6 +31,10 @@ class ProfilePage extends ConsumerWidget {
     final targetUserId = userId ?? supabase.auth.currentUser!.id;
     final isOwnProfile = userId == null;
     final usernameAsync = ref.watch(usernameProvider(targetUserId));
+
+    final blockStatusAsync = isOwnProfile ? null : ref.watch(_blockStatusProvider(targetUserId));
+    final blockStatus = blockStatusAsync?.valueOrNull ?? BlockStatus.none;
+    final isBlockedByMe = blockStatus == BlockStatus.blockedByMe;
 
     return Scaffold(
       appBar: AppBar(
@@ -53,38 +59,412 @@ class ProfilePage extends ConsumerWidget {
                         current == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
                   },
                 ),
-                IconButton(
-                  icon: const Icon(Icons.tune, size: 21),
-                  tooltip: 'İlgi alanların',
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const CategoryPreferencesPage()),
-                  ),
+                PopupMenuButton<_OwnProfileAction>(
+                  icon: const Icon(Icons.more_vert, size: 21),
+                  tooltip: 'Daha fazla',
+                  color: AppTheme.surfaceCard(context),
+                  surfaceTintColor: Colors.transparent,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  onSelected: (action) {
+                    switch (action) {
+                      case _OwnProfileAction.interests:
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const CategoryPreferencesPage(),
+                          ),
+                        );
+                      case _OwnProfileAction.blocked:
+                        Navigator.of(context).push(
+                          MaterialPageRoute(builder: (_) => const BlockedUsersPage()),
+                        );
+                      case _OwnProfileAction.signOut:
+                        ref.read(authRepositoryProvider).signOut();
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    PopupMenuItem(
+                      value: _OwnProfileAction.interests,
+                      child: Row(
+                        children: [
+                          Icon(Icons.tune, size: 18, color: AppTheme.primaryText(context)),
+                          const SizedBox(width: 12),
+                          Text('İlgi Alanlarım',
+                              style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w500, color: AppTheme.primaryText(context))),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: _OwnProfileAction.blocked,
+                      child: Row(
+                        children: [
+                          Icon(Icons.block, size: 18, color: AppTheme.primaryText(context)),
+                          const SizedBox(width: 12),
+                          Text('Engellenenler',
+                              style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w500, color: AppTheme.primaryText(context))),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: _OwnProfileAction.signOut,
+                      child: Row(
+                        children: [
+                          const Icon(Icons.logout, size: 18, color: AppTheme.carmine),
+                          const SizedBox(width: 12),
+                          Text('Çıkış Yap',
+                              style: GoogleFonts.inter(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w500,
+                                  color: AppTheme.carmine)),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-                // Cikis, yanlislikla dokunulmasi riskli oldugu icin diger
-                // ikonlardan gorsel olarak ayristirilsin diye kirmizi ton +
-                // hafif bir sol bosluk kullandik.
-                Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: IconButton(
-                    icon: const Icon(Icons.logout, size: 21, color: AppTheme.carmine),
-                    tooltip: 'Çıkış yap',
-                    onPressed: () => ref.read(authRepositoryProvider).signOut(),
-                  ),
-                ),
+                const SizedBox(width: 4),
               ]
-            : null,
+            : [
+                // Baskasinin profilinde: "..." menüsü
+                PopupMenuButton<_OtherProfileAction>(
+                  icon: const Icon(Icons.more_vert, size: 21),
+                  tooltip: 'Daha fazla',
+                  color: AppTheme.surfaceCard(context),
+                  surfaceTintColor: Colors.transparent,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  onSelected: (action) async {
+                    switch (action) {
+                      case _OtherProfileAction.block:
+                        final username = usernameAsync.valueOrNull ?? targetUserId;
+                        if (isBlockedByMe) {
+                          await _unblockDirectly(
+                            context: context,
+                            ref: ref,
+                            targetUserId: targetUserId,
+                            username: username,
+                          );
+                        } else {
+                          await _showBlockConfirmDialog(
+                            context: context,
+                            ref: ref,
+                            targetUserId: targetUserId,
+                            username: username,
+                          );
+                        }
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    PopupMenuItem(
+                      value: _OtherProfileAction.block,
+                      child: Row(
+                        children: [
+                          Icon(isBlockedByMe ? Icons.lock_open : Icons.block, size: 18, color: AppTheme.carmine),
+                          const SizedBox(width: 12),
+                          Text(isBlockedByMe ? 'Engeli Kaldır' : 'Engelle',
+                              style: GoogleFonts.inter(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w500,
+                                  color: AppTheme.carmine)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
       ),
-      // Instagram mantigi: profil (avatar + istatistikler + sekmeler) HER
-      // ZAMAN gorunur, kullanici hic anket acmamis olsa bile. Sadece ilgili
-      // sekmenin icerigi bos oldugunda o sekme kendi bos-durum mesajini
-      // gosterir - tum profil sayfasi gizlenmez.
-      body: DefaultTabController(
-        length: 3,
-        child: _ProfileTabs(userId: targetUserId, isOwnProfile: isOwnProfile),
+      body: _BlockGuard(
+        userId: targetUserId,
+        isOwnProfile: isOwnProfile,
+        username: usernameAsync.valueOrNull ?? targetUserId,
       ),
     );
   }
 }
+
+// ---------------------------------------------------------------------------
+// Menü enum'lari
+// ---------------------------------------------------------------------------
+enum _OwnProfileAction { interests, blocked, signOut }
+enum _OtherProfileAction { block }
+
+// ---------------------------------------------------------------------------
+// Engelleme onay dialog'u
+// ---------------------------------------------------------------------------
+Future<void> _showBlockConfirmDialog({
+  required BuildContext context,
+  required WidgetRef ref,
+  required String targetUserId,
+  required String username,
+}) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: AppTheme.surfaceCard(context),
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: Text(
+        'Kullanıcıyı Engelle',
+        style: GoogleFonts.poppins(fontSize: 17, fontWeight: FontWeight.w600, color: AppTheme.primaryText(context)),
+      ),
+      content: Text(
+        '@$username kullanıcısını engellemek istediğinden emin misin?\n\n'
+        'Birbirinizi takip etmeyi bırakacaksınız ve swaylerini göremeyeceksiniz.',
+        style: GoogleFonts.inter(fontSize: 14, height: 1.5, color: AppTheme.secondaryText(context)),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(false),
+          style: TextButton.styleFrom(
+            foregroundColor: AppTheme.primaryText(context),
+          ),
+          child: Text('Vazgeç', style: GoogleFonts.inter(fontWeight: FontWeight.w500)),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: AppTheme.carmine,
+            foregroundColor: Colors.white,
+          ),
+          onPressed: () => Navigator.of(ctx).pop(true),
+          child: Text('Engelle', style: GoogleFonts.inter(fontWeight: FontWeight.w600)),
+        ),
+      ],
+    ),
+  );
+
+  if (confirmed != true) return;
+  if (!context.mounted) return;
+
+  try {
+    await ref.read(blockRepositoryProvider).block(targetUserId);
+    if (!context.mounted) return;
+    
+    // UI'i guncelle (menu ve sayfayi aninda yenile)
+    ref.invalidate(_blockStatusProvider(targetUserId));
+    
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          '@$username engellendi.',
+          style: GoogleFonts.inter(fontSize: 14),
+        ),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
+  } catch (e) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('İşlem başarısız: $e', style: GoogleFonts.inter(fontSize: 14)),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
+  }
+}
+
+Future<void> _unblockDirectly({
+  required BuildContext context,
+  required WidgetRef ref,
+  required String targetUserId,
+  required String username,
+}) async {
+  try {
+    await ref.read(blockRepositoryProvider).unblock(targetUserId);
+    if (!context.mounted) return;
+    
+    ref.invalidate(_blockStatusProvider(targetUserId));
+    
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('@$username engeli kaldırıldı.', style: GoogleFonts.inter(fontSize: 14)),
+        backgroundColor: AppTheme.emerald,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
+  } catch (e) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('İşlem başarısız: $e', style: GoogleFonts.inter(fontSize: 14)),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// _BlockGuard: profil acilirken engel kontrolu yapar, varsa bos-durum gosterir
+// ---------------------------------------------------------------------------
+class _BlockGuard extends ConsumerWidget {
+  const _BlockGuard({required this.userId, required this.isOwnProfile, required this.username});
+
+  final String userId;
+  final bool isOwnProfile;
+  final String username;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Kendi profilimizde engel kontrolu gerekmez
+    if (isOwnProfile) {
+      return DefaultTabController(
+        length: 3,
+        child: _ProfileTabs(userId: userId, isOwnProfile: true),
+      );
+    }
+
+    final blockStatusAsync = ref.watch(_blockStatusProvider(userId));
+
+    return blockStatusAsync.when(
+      data: (status) {
+        if (status == BlockStatus.blockedByMe) {
+          return _BlockedScreen(userId: userId, username: username, isBlockedByMe: true);
+        } else if (status == BlockStatus.blockedByThem) {
+          return _BlockedScreen(userId: userId, username: username, isBlockedByMe: false);
+        }
+        return DefaultTabController(
+          length: 3,
+          child: _ProfileTabs(userId: userId, isOwnProfile: false),
+        );
+      },
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (_, _) => DefaultTabController(
+        // Hata durumunda normal profili gostermeye devam et
+        length: 3,
+        child: _ProfileTabs(userId: userId, isOwnProfile: false),
+      ),
+    );
+  }
+}
+
+enum BlockStatus { none, blockedByMe, blockedByThem }
+
+/// Her iki yonlu engel durumunu cozen provider
+final _blockStatusProvider = FutureProvider.autoDispose.family<BlockStatus, String>((ref, userId) async {
+  final repo = ref.read(blockRepositoryProvider);
+  final isBlockedByMe = await repo.isBlocked(userId);
+  if (isBlockedByMe) return BlockStatus.blockedByMe;
+  final isBlockedEitherWay = await repo.isBlockedEitherWay(userId);
+  return isBlockedEitherWay ? BlockStatus.blockedByThem : BlockStatus.none;
+});
+
+/// Herhangi bir yonde engel varsa gosterilen bos-durum ekrani.
+/// Eger biz engellediysek "Engeli Kaldir" butonu da cikarir.
+class _BlockedScreen extends ConsumerStatefulWidget {
+  const _BlockedScreen({required this.userId, required this.username, required this.isBlockedByMe});
+
+  final String userId;
+  final String username;
+  final bool isBlockedByMe;
+
+  @override
+  ConsumerState<_BlockedScreen> createState() => _BlockedScreenState();
+}
+
+class _BlockedScreenState extends ConsumerState<_BlockedScreen> {
+  bool _isUnblocking = false;
+
+  Future<void> _unblock() async {
+    setState(() => _isUnblocking = true);
+    try {
+      await ref.read(blockRepositoryProvider).unblock(widget.userId);
+      if (!mounted) return;
+      ref.invalidate(_blockStatusProvider(widget.userId));
+      
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '@${widget.username} engeli kaldırıldı.',
+            style: GoogleFonts.inter(fontSize: 14),
+          ),
+          backgroundColor: AppTheme.emerald,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('İşlem başarısız: $e', style: GoogleFonts.inter(fontSize: 14)),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isUnblocking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 48),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 80,
+              height: 80,
+              decoration: BoxDecoration(
+                color: AppTheme.pillBackground(context),
+                shape: BoxShape.circle,
+                boxShadow: AppTheme.softShadowSmall,
+              ),
+              child: Icon(
+                widget.isBlockedByMe ? Icons.block : Icons.lock_outline_rounded,
+                size: 36,
+                color: AppTheme.secondaryText(context),
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              widget.isBlockedByMe ? '@${widget.username} engellendi' : 'Bu profili görüntüleyemiyorsun.',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.inter(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.primaryText(context),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              widget.isBlockedByMe 
+                  ? 'Engeli kaldırdığında tekrar swaylerini görebilir ve birbirinizi takip edebilirsiniz.' 
+                  : 'Bu kullanıcının içerikleri artık sana görünmüyor.',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.inter(
+                fontSize: 14,
+                color: AppTheme.secondaryText(context),
+                height: 1.5,
+              ),
+            ),
+            if (widget.isBlockedByMe) ...[
+              const SizedBox(height: 32),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppTheme.carmine,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  ),
+                  onPressed: _isUnblocking ? null : _unblock,
+                  child: _isUnblocking 
+                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      : Text('Engeli Kaldır', style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w600)),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 
 class _ProfileTabs extends ConsumerWidget {
   const _ProfileTabs({required this.userId, required this.isOwnProfile});

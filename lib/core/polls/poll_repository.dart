@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:image_picker/image_picker.dart';
@@ -125,9 +126,80 @@ class PollRepository {
     return _client.storage.from('poll-media').getPublicUrl(storagePath);
   }
 
+  /// Harici bir URL'den gorsel indirir ve 'poll-media' bucket'ina yukler.
+  ///
+  /// Kullanici bir dis URL girdiginde (ornegin Wikipedia veya baska bir kaynak),
+  /// gorsel once bu metot araciligiyla kendi Supabase Storage'imiza kopyalanir.
+  /// Boylece uygulama HICBIR ZAMAN calisma aninda ucuncu parti bir gorsel
+  /// sunucusuna dogrudan [Image.network] istegi atmaz.
+  ///
+  /// [userId]    : Mevcut kullanici ID'si (author_id).
+  /// [pollId]    : Olusturulan anketin ID'si.
+  /// [optionKey] : Secenek anahtari ('A', 'B', 'YES' vb.).
+  /// [sourceUrl] : Indirilecek harici gorsel URL'i.
+  ///
+  /// Donus degeri: 'poll-media' bucket'indaki kendi Supabase public URL'imiz.
+  /// Storage path deseni [_uploadOptionImage] ile birebir aynidir:
+  ///   userId/pollId/optionKey.extension
+  Future<String> uploadImageFromUrl({
+    required String userId,
+    required String pollId,
+    required String optionKey,
+    required String sourceUrl,
+  }) async {
+    // Wikimedia ve diger kaynaklara karsi nazik bir User-Agent kullaniriz (sadece ASCII).
+    // Bkz. https://meta.wikimedia.org/wiki/User-Agent_policy
+    const userAgent =
+        'SwayItApp/1.0 (swayitapp@example.com; external image proxy)';
+
+    final httpClient = HttpClient();
+    try {
+      final req = await httpClient.getUrl(Uri.parse(sourceUrl));
+      req.headers.set('User-Agent', userAgent);
+      // Wikimedia CDN bilinmeyen Referer'lari 403 ile reddedebilir.
+      req.headers.set('Referer', 'https://commons.wikimedia.org/');
+      req.headers.set('Accept', 'image/png,image/jpeg,image/*,*/*;q=0.8');
+      req.headers.set('Accept-Language', 'en-US,en;q=0.9');
+
+      final res = await req.close();
+      if (res.statusCode >= 400) {
+        throw Exception(
+          'Harici gorsel indirilemedi (HTTP ${res.statusCode}): $sourceUrl',
+        );
+      }
+
+      final builder = BytesBuilder();
+      await for (final chunk in res) {
+        builder.add(chunk);
+      }
+      final bytes = builder.toBytes();
+
+      // Uzantiyi URL'den cikar (ornegin: '.svg.png' → 'png')
+      final urlPath = Uri.parse(sourceUrl).path;
+      final lastSegment = urlPath.split('/').last;
+      final dotIdx = lastSegment.lastIndexOf('.');
+      final extension = dotIdx >= 0
+          ? lastSegment.substring(dotIdx + 1).toLowerCase()
+          : 'jpg';
+
+      final storagePath = '$userId/$pollId/$optionKey.$extension';
+
+      await _client.storage.from('poll-media').uploadBinary(
+            storagePath,
+            bytes,
+            fileOptions: const FileOptions(upsert: true),
+          );
+
+      return _client.storage.from('poll-media').getPublicUrl(storagePath);
+    } finally {
+      httpClient.close();
+    }
+  }
+
   String _extensionFromFileName(String fileName) {
     final parts = fileName.split('.');
     if (parts.length < 2) return 'jpg';
     return parts.last.toLowerCase();
   }
 }
+

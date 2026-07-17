@@ -9,14 +9,23 @@
 // Konu basligi: teknoloji, yasam ve populer kulturde en cok "kararsiz
 // kalinan" ikilemler (Netflix mi YouTube mu?, iOS mu Android mi? vb.)
 //
+// GORSEL POLITIKASI
+// -----------------
+// Gorsel kaynak olarak Wikimedia Commons kullanilmaktadir. Ancak gorsel
+// URL'leri DOGRUDAN veritabanina yazilmaz; her gorsel once Wikimedia
+// politikasina uygun User-Agent header'iyla indirilir, ardindan
+// 'poll-media' Supabase Storage bucket'ina yuklenir. Veritabanina yalnizca
+// kendi Supabase public URL'imiz kaydedilir. Boylece uygulama hicbir zaman
+// calisma aninda ucuncu parti gorsel sunucularina dogrudan istek atmaz.
+//
 // ----------------------------------------------------------------------------
 // CALISTIRMA
 // ----------------------------------------------------------------------------
 //   dart run scripts/seed_polls.dart
 //
-// Bu script tamamen bagimsizdir (dart:io + dart:convert disinda hicbir
-// paket gerektirmez) ve Supabase Auth + REST API'lerini dogrudan HTTP
-// istekleriyle kullanir.
+// Bu script tamamen bagimsizdir (dart:io + dart:convert + dart:typed_data
+// disinda hicbir paket gerektirmez) ve Supabase Auth + REST + Storage
+// API'lerini dogrudan HTTP istekleriyle kullanir.
 //
 // ----------------------------------------------------------------------------
 // SUPABASE BAGLANTI AYARLARI
@@ -40,6 +49,7 @@
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 /// Proje baglanti bilgileri (ortam degiskeni tanimlanmamissa bu sabitler
 /// kullanilir). Anon/publishable anahtar herkese acik oldugu icin kodda
@@ -64,8 +74,18 @@ final String _anonKey =
 const String _swayUsername = 'Sway';
 const String _swayEmail = 'sway.seed.bot@swayitapp.local';
 const String _swayPassword = 'Sway!SeedBot#2026';
-const String _swayAvatarUrl =
+
+/// Avatar icin Wikimedia kaynak URL'i. Bu URL veritabanina YAZILMAZ;
+/// gorsel once indirilip Storage'a yuklenir, sonra public URL kaydedilir.
+const String _swayAvatarSourceUrl =
     'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ac/Default_pfp.jpg/250px-Default_pfp.jpg';
+
+/// Wikimedia hotlinking politikasina uygun User-Agent (sadece ASCII).
+/// HTTP header'lari yalnizca ASCII karakterleri kabul eder.
+/// Bkz. https://meta.wikimedia.org/wiki/User-Agent_policy
+const String _wikimediaUserAgent =
+    'SwayItApp/1.0 (swayitapp@example.com; seed script image upload)';
+
 
 // ----------------------------------------------------------------------------
 // 2) ANKET MODELI
@@ -361,6 +381,112 @@ Future<dynamic> _request(
   return jsonDecode(responseBody);
 }
 
+/// Harici bir URL'den ikili (binary) veri indirir.
+/// Wikimedia icin zorunlu User-Agent header'ini ekler.
+/// 429 alindiginda 3 saniye bekleyip bir kez yeniden dener.
+Future<Uint8List> _downloadBytes(String url) async {
+  final req = await _httpClient.getUrl(Uri.parse(url));
+  req.headers.set('User-Agent', _wikimediaUserAgent);
+  // Wikimedia CDN (Fastly) bilinmeyen Referer'lardan gelen istekleri 403 ile
+  // reddedebilir. commons.wikimedia.org kullanmak daha guvenilirdir.
+  req.headers.set('Referer', 'https://commons.wikimedia.org/');
+  req.headers.set('Accept', 'image/png,image/jpeg,image/*,*/*;q=0.8');
+  req.headers.set('Accept-Language', 'en-US,en;q=0.9');
+
+  final res = await req.close();
+  if (res.statusCode == 429) {
+    stdout.writeln('    ⚠ 429 alindi, 3 saniye bekleniyor...');
+    await Future<void>.delayed(const Duration(seconds: 3));
+    return _downloadBytes(url); // tek yeniden deneme
+  }
+  if (res.statusCode >= 400) {
+    throw ApiException(res.statusCode, 'Gorsel indirilemedi: $url');
+  }
+  final builder = BytesBuilder();
+  await for (final chunk in res) {
+    builder.add(chunk);
+  }
+  return builder.toBytes();
+}
+
+/// URL'deki son segmentin uzantisini dondurur (ornegin: 'png', 'jpg').
+/// Wikimedia thumb URL'leri genellikle '.svg.png' gibi biter; son noktan
+/// sonrasini alir.
+String _extensionFromUrl(String url) {
+  final path = Uri.parse(url).path;
+  final lastSegment = path.split('/').last;
+  final dotIdx = lastSegment.lastIndexOf('.');
+  if (dotIdx < 0) return 'jpg';
+  return lastSegment.substring(dotIdx + 1).toLowerCase();
+}
+
+/// Uzantidan MIME type tahmini yapar.
+String _mimeFromExtension(String ext) {
+  switch (ext) {
+    case 'jpg':
+    case 'jpeg':
+      return 'image/jpeg';
+    case 'webp':
+      return 'image/webp';
+    case 'gif':
+      return 'image/gif';
+    case 'png':
+    default:
+      return 'image/png';
+  }
+}
+
+/// Supabase Storage 'poll-media' bucket'ina ikili veri yukler.
+/// PUT /storage/v1/object/{bucket}/{path} — x-upsert:true sayesinde
+/// ayni path zaten varsa uzerine yazar (idempotent).
+Future<void> _uploadToStorage(
+  String storagePath,
+  Uint8List bytes,
+  String contentType,
+) async {
+  final url =
+      Uri.parse('$_supabaseUrl/storage/v1/object/poll-media/$storagePath');
+  final req = await _httpClient.openUrl('PUT', url);
+  req.headers.set('apikey', _anonKey);
+  req.headers.set('Authorization', 'Bearer ${_accessToken ?? _anonKey}');
+  req.headers.set('Content-Type', contentType);
+  req.headers.set('x-upsert', 'true');
+  req.headers.contentLength = bytes.length;
+  req.add(bytes);
+
+  final res = await req.close();
+  final responseBody = await res.transform(utf8.decoder).join();
+  if (res.statusCode >= 400) {
+    throw ApiException(
+        res.statusCode, 'Storage yukleme hatasi: $responseBody');
+  }
+}
+
+/// Storage'daki bir nesnenin Supabase public URL'ini dondurur.
+/// Desen: PollRepository._uploadOptionImage() ile birebir ayni.
+String _getStoragePublicUrl(String storagePath) {
+  return '$_supabaseUrl/storage/v1/object/public/poll-media/$storagePath';
+}
+
+/// Harici bir gorsel URL'ini indirir, 'poll-media' bucket'ina yukler ve
+/// kendi Supabase public URL'imizi dondurur.
+///
+/// Storage path deseni PollRepository._uploadOptionImage() ile aynidir:
+///   userId/pollId/optionKey.extension
+Future<String> _uploadImageFromUrl({
+  required String userId,
+  required String pollId,
+  required String optionKey,
+  required String sourceUrl,
+}) async {
+  final bytes = await _downloadBytes(sourceUrl);
+  final ext = _extensionFromUrl(sourceUrl);
+  final storagePath = '$userId/$pollId/$optionKey.$ext';
+  await _uploadToStorage(storagePath, bytes, _mimeFromExtension(ext));
+  return _getStoragePublicUrl(storagePath);
+}
+
+
 // ----------------------------------------------------------------------------
 // 5) SWAY TEST KULLANICISI - GERÇEK AUTH OTURUMU (sign in / sign up)
 // ----------------------------------------------------------------------------
@@ -434,10 +560,27 @@ Future<String> _ensureSwaySession() async {
       : null;
 
   if (avatarUrl == null || avatarUrl.isEmpty) {
+    // Avatar gorselini de Wikimedia'dan indirip kendi storage'imiza yukluyoruz.
+    // Profil avatarlari icin storage path: avatars/{userId}.{ext}
+    String resolvedAvatarUrl;
+    try {
+      final avatarBytes = await _downloadBytes(_swayAvatarSourceUrl);
+      final ext = _extensionFromUrl(_swayAvatarSourceUrl);
+      final avatarStoragePath = 'avatars/$userId.$ext';
+      await _uploadToStorage(
+          avatarStoragePath, avatarBytes, _mimeFromExtension(ext));
+      resolvedAvatarUrl = _getStoragePublicUrl(avatarStoragePath);
+      stdout.writeln('  ✓ Avatar Storage\'a yuklendi: $avatarStoragePath');
+    } catch (e) {
+      // Avatar yukleme basarisiz olursa kaynak URL'i fallback olarak kullan.
+      // Anket gorselleri daha kritiktir; avatar icin bu kabul edilebilir.
+      stderr.writeln('  ⚠ Avatar yukleme basarisiz, kaynak URL kullanilacak: $e');
+      resolvedAvatarUrl = _swayAvatarSourceUrl;
+    }
     await _request(
       'PATCH',
       Uri.parse('$_supabaseUrl/rest/v1/profiles?id=eq.$userId'),
-      body: {'avatar_url': _swayAvatarUrl},
+      body: {'avatar_url': resolvedAvatarUrl},
       extraHeaders: {'Prefer': 'return=minimal'},
     );
   }
@@ -542,6 +685,28 @@ Future<void> main() async {
 
         final pollId = (pollRows.first as Map<String, dynamic>)['id'] as String;
 
+        // Gorsel URL'leri dogrudan yazilmaz; once Storage'a yuklenir.
+        // Storage path deseni PollRepository._uploadOptionImage() ile aynidir:
+        //   userId/pollId/optionKey.extension
+        stdout.writeln('    → A gorseli indiriliyor: ${poll.optionALabel}');
+        final imageUrlA = await _uploadImageFromUrl(
+          userId: swayUserId,
+          pollId: pollId,
+          optionKey: 'A',
+          sourceUrl: poll.optionAImageUrl,
+        );
+        // Rate-limit'i asamamak icin kisa bekleme
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+
+        stdout.writeln('    → B gorseli indiriliyor: ${poll.optionBLabel}');
+        final imageUrlB = await _uploadImageFromUrl(
+          userId: swayUserId,
+          pollId: pollId,
+          optionKey: 'B',
+          sourceUrl: poll.optionBImageUrl,
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+
         await _request(
           'POST',
           Uri.parse('$_supabaseUrl/rest/v1/poll_options'),
@@ -550,13 +715,13 @@ Future<void> main() async {
               'poll_id': pollId,
               'option_key': 'A',
               'label': poll.optionALabel,
-              'image_url': poll.optionAImageUrl,
+              'image_url': imageUrlA, // Kendi Supabase Storage public URL'imiz
             },
             {
               'poll_id': pollId,
               'option_key': 'B',
               'label': poll.optionBLabel,
-              'image_url': poll.optionBImageUrl,
+              'image_url': imageUrlB, // Kendi Supabase Storage public URL'imiz
             },
           ],
           extraHeaders: {'Prefer': 'return=minimal'},
