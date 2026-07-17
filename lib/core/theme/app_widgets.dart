@@ -200,7 +200,7 @@ class SwayLogo extends StatelessWidget {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [AppTheme.coral, AppTheme.skyBlue],
+          colors: [AppTheme.primaryBrand, AppTheme.skyBlue],
         ),
       ),
       alignment: Alignment.center,

@@ -190,7 +190,7 @@ class _SignUpPageState extends ConsumerState<SignUpPage> {
       body: Stack(
         children: [
           Positioned(top: -70, right: -60, child: _blob(AppTheme.amber, 240)),
-          Positioned(bottom: -90, left: -70, child: _blob(AppTheme.coral, 280)),
+          Positioned(bottom: -90, left: -70, child: _blob(AppTheme.primaryBrand, 280)),
           SafeArea(
             child: Center(
               child: SingleChildScrollView(
@@ -313,7 +313,7 @@ class _SignUpPageState extends ConsumerState<SignUpPage> {
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(26),
                                 gradient: const LinearGradient(
-                                  colors: [AppTheme.coral, AppTheme.skyBlue],
+                                  colors: [AppTheme.primaryBrand, AppTheme.skyBlue],
                                 ),
                               ),
                               child: Material(
@@ -394,7 +394,7 @@ class _SignUpPageState extends ConsumerState<SignUpPage> {
         ),
         focusedBorder: const OutlineInputBorder(
           borderRadius: BorderRadius.all(Radius.circular(14)),
-          borderSide: BorderSide(color: AppTheme.coral, width: 1.5),
+          borderSide: BorderSide(color: AppTheme.primaryBrand, width: 1.5),
         ),
       );
 }

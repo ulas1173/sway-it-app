@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/auth/auth_providers.dart';
@@ -42,9 +43,29 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
     final file = await _picker.pickImage(source: ImageSource.gallery, imageQuality: 90);
     if (file == null || !mounted) return;
 
+    final croppedFile = await ImageCropper().cropImage(
+      sourcePath: file.path,
+      uiSettings: [
+        AndroidUiSettings(
+          toolbarTitle: 'Fotoğrafı Kırp',
+          toolbarColor: AppTheme.primaryBrand,
+          toolbarWidgetColor: Colors.white,
+          initAspectRatio: CropAspectRatioPreset.square,
+          lockAspectRatio: true,
+        ),
+        IOSUiSettings(
+          title: 'Fotoğrafı Kırp',
+          aspectRatioLockEnabled: true,
+          resetAspectRatioEnabled: false,
+        ),
+      ],
+    );
+
+    if (croppedFile == null || !mounted) return;
+
     setState(() => _isUploadingAvatar = true);
     try {
-      await ref.read(profileRepositoryProvider).updateAvatar(_userId, file);
+      await ref.read(profileRepositoryProvider).updateAvatar(_userId, XFile(croppedFile.path));
       if (!mounted) return;
 
       ref.invalidate(profileProvider(_userId));
@@ -112,6 +133,10 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
   Widget build(BuildContext context) {
     final profileAsync = ref.watch(profileProvider(_userId));
 
+    // Kalıcı Çözüm: Context bağımlılıklarını build metodunun en başında çözümlüyoruz.
+    final primaryTextColor = AppTheme.primaryText(context);
+    final secondaryTextColor = AppTheme.secondaryText(context);
+
     // Kullanici adi alanini, veri geldiginde SADECE bir kez dolduruyoruz
     // (aksi halde kullanicinin yazarken alan sifirlanir).
     profileAsync.whenData((profile) {
@@ -124,21 +149,21 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
     return Scaffold(
       appBar: AppBar(title: const Text('Profili Düzenle')),
       body: profileAsync.when(
-        data: (_) => _buildBody(),
+        data: (_) => _buildBody(primaryTextColor, secondaryTextColor),
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Profil yüklenemedi: $e')),
       ),
     );
   }
 
-  Widget _buildBody() {
+  Widget _buildBody(Color primaryText, Color secondaryText) {
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
       child: Form(
         key: _formKey,
         child: Column(
           children: [
-            _buildAvatarSection(),
+            _buildAvatarSection(secondaryText),
             const SizedBox(height: 32),
             Align(
               alignment: Alignment.centerLeft,
@@ -148,13 +173,13 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
             _BubbleField(
               child: TextFormField(
                 controller: _usernameController,
-                style: GoogleFonts.inter(fontSize: 14, color: AppTheme.primaryText(context), fontWeight: FontWeight.w500),
+                style: GoogleFonts.inter(fontSize: 14, color: primaryText, fontWeight: FontWeight.w500),
                 decoration: InputDecoration(
                   border: InputBorder.none,
                   isDense: true,
                   prefixText: '@',
                   hintText: 'kullanici_adi',
-                  hintStyle: GoogleFonts.inter(color: AppTheme.secondaryText(context), fontSize: 14),
+                  hintStyle: GoogleFonts.inter(color: secondaryText, fontSize: 14),
                 ),
                 maxLength: 24,
                 onChanged: (_) {
@@ -177,7 +202,7 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
               padding: const EdgeInsets.only(left: 4),
               child: Text(
                 'Sadece harf, rakam, nokta (.) ve alt çizgi (_) içerebilir.',
-                style: GoogleFonts.inter(fontSize: 12, color: AppTheme.secondaryText(context)),
+                style: GoogleFonts.inter(fontSize: 12, color: secondaryText),
               ),
             ),
             if (_usernameError != null)
@@ -208,7 +233,7 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
     );
   }
 
-  Widget _buildAvatarSection() {
+  Widget _buildAvatarSection(Color secondaryText) {
     return Column(
       children: [
         Stack(
@@ -246,7 +271,7 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
         const SizedBox(height: 4),
         Text(
           'JPG, PNG veya WEBP - en fazla 5 MB',
-          style: GoogleFonts.inter(fontSize: 12, color: AppTheme.secondaryText(context)),
+          style: GoogleFonts.inter(fontSize: 12, color: secondaryText),
         ),
       ],
     );

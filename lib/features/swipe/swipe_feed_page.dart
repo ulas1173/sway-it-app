@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -116,7 +117,7 @@ class _SwipeFeedPageState extends ConsumerState<SwipeFeedPage> {
                 data: (polls) => _SwipeBody(
                   polls: polls,
                   emptyMessage:
-                      'Henüz kimseyi takip etmiyorsun.\nBirini takip ettiğinde sway\'leri burada görünecek.',
+                      'Yeni sway\'ler aranıyor...',
                   onRefresh: _refresh,
                 ),
                 loading: () => const Center(child: CircularProgressIndicator()),
@@ -154,26 +155,9 @@ class _SwipeBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (polls.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                emptyMessage ??
-                    'Şu an gösterilecek yeni anket yok.\nBirkaç anket daha oluşturmayı dene!',
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 16),
-              FilledButton.icon(
-                onPressed: onRefresh,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Yenile'),
-              ),
-            ],
-          ),
-        ),
+      return _AutoRefreshEmptyState(
+        onRefresh: onRefresh,
+        message: emptyMessage ?? 'Yeni sway\'ler aranıyor...',
       );
     }
     return _SwipeDeck(
@@ -477,38 +461,11 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
       return Column(
         children: [
           Expanded(
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text(
-                      'Bu turda gösterilecek başka anket kalmadı.\nDaha sonra tekrar dene!',
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton.icon(
-                      onPressed: widget.onRefresh,
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Yenile'),
-                    ),
-                  ],
-                ),
-              ),
+            child: _AutoRefreshEmptyState(
+              onRefresh: widget.onRefresh,
+              message: 'Yeni sway\'ler aranıyor...',
             ),
           ),
-          // Son oylanan kart(lar) da geri alinabilsin diye buton burada da durur.
-          if (_voteHistory.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 18),
-              child: _OutlinedActionButton(
-                icon: Icons.replay,
-                color: AppTheme.actionUndo,
-                size: 48,
-                onTap: _isUndoing ? null : _handleUndo,
-              ),
-            ),
         ],
       );
     }
@@ -516,14 +473,13 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
     final poll = _polls[_index];
     final nextPoll = _index + 1 < _polls.length ? _polls[_index + 1] : null;
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Column(
       children: [
         Expanded(
           child: LayoutBuilder(
-            builder: (context, constraints) {
-              // Karti mevcut alani mumkun oldugunca doldur (eskiden sabit
-              // 340x540'ti, kucuk gorunuyordu) ama tasmadan - kenarlarda kucuk
-              // bir bosluk birakip yatay/dikey sinirlarin ikisine de uyuyoruz.
+            builder: (layoutContext, constraints) {
               final cardWidth = constraints.maxWidth - 16;
               final cardHeight = constraints.maxHeight - 8;
 
@@ -547,6 +503,7 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
                               dragOffset: Offset.zero,
                               width: cardWidth,
                               height: cardHeight,
+                              isDark: isDark,
                             ),
                           ),
                         IgnorePointer(
@@ -571,6 +528,7 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
                                   dragOffset: currentOffset,
                                   width: cardWidth,
                                   height: cardHeight,
+                                  isDark: isDark,
                                 ),
                               ),
                             ),
@@ -589,7 +547,7 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
         // butonlarini ekranin cok altina itiyordu. Bosluk azaltilarak
         // butonlar gorsellere ve kartin merkezine daha yakinlastirildi.
         const SizedBox(height: 10),
-        _buildActionBar(poll, _index),
+        _buildActionBar(poll, _index, isDark),
       ],
     );
   }
@@ -601,7 +559,7 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
   /// Kart zaten oylanmissa (Poll.isVoted): standart A/B oylama butonlari
   /// tamamen gizlenir, yerine animasyonlu sonuc cubuklari gelir - kullanici
   /// tekrar oy veremez, sadece sonuclari gorur.
-  Widget _buildActionBar(Poll poll, int pollIndex) {
+  Widget _buildActionBar(Poll poll, int pollIndex, bool isDark) {
     // KRITIK DUZELTME: favori durumu artik dogrudan Poll.isFavorited'dan
     // okunuyor - bu alan Supabase'den feed cekilirken ONCEDEN dogru
     // isaretlendigi icin (bkz. swipe_feed_provider.dart), kalp butonu
@@ -645,10 +603,11 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              _OutlinedActionButton(
-                icon: Icons.replay,
+              _CircleIconButton(
+                icon: Icons.refresh,
                 color: AppTheme.actionUndo,
                 size: 48,
+                iconSize: 24,
                 onTap: _voteHistory.isNotEmpty && !_isUndoing ? _handleUndo : null,
               ),
               const SizedBox(width: 16),
@@ -690,8 +649,10 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
               const SizedBox(width: 16),
               _ActionButton(
                 icon: isFavorited ? Icons.favorite : Icons.favorite_border,
-                backgroundColor: AppTheme.mint,
-                iconColor: Colors.white,
+                backgroundColor: isFavorited 
+                    ? AppTheme.carmine 
+                    : (isDark ? const Color(0xFF2C2C2E) : Colors.white),
+                iconColor: isFavorited ? Colors.white : AppTheme.carmine,
                 size: 54,
                 onTap: () => _toggleFavorite(pollIndex),
               ),
@@ -757,50 +718,6 @@ class _ActionButton extends StatelessWidget {
   }
 }
 
-/// Cok hafif buzlu-cam zeminli, renkli ince cerceveli ve yumusak golgeli
-/// "outlined" gorunum: prototipteki A/B/geri-al butonlarinin modern versiyonu.
-class _OutlinedActionButton extends StatelessWidget {
-  const _OutlinedActionButton({
-    required this.icon,
-    required this.color,
-    required this.size,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final Color color;
-  final double size;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final isEnabled = onTap != null;
-    final effectiveColor = isEnabled ? color : AppTheme.secondaryText(context);
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppTheme.surfaceCard(context), effectiveColor.withValues(alpha: 0.05)],
-        ),
-        border: Border.all(color: effectiveColor, width: 1.6),
-        boxShadow: AppTheme.softShadowSmall,
-      ),
-      child: Material(
-        color: Colors.transparent,
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: Icon(icon, color: effectiveColor, size: size * 0.44),
-        ),
-      ),
-    );
-  }
-}
 
 /// A / B icin ON-OY (oy verilmeden onceki) buton tasarimi: tam daire
 /// (BoxShape.circle), esit genislik/yukseklik (60x60), KENARLIK (border)
@@ -847,18 +764,27 @@ class _LetterButton extends StatelessWidget {
 /// Evet / Hayir icin ON-OY butonu: A/B ile AYNI daire zemin (beyaz/koyu gri,
 /// kenarliksiz), icerik olarak harf degil Icon kullanir.
 class _CircleIconButton extends StatelessWidget {
-  const _CircleIconButton({required this.icon, required this.color, required this.onTap});
+  const _CircleIconButton({
+    required this.icon,
+    required this.color,
+    required this.onTap,
+    this.size = 60,
+    this.iconSize = 32,
+  });
 
   final IconData icon;
   final Color color;
   final VoidCallback? onTap;
+  final double size;
+  final double iconSize;
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isEnabled = onTap != null;
     return Container(
-      width: 60,
-      height: 60,
+      width: size,
+      height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: isDark ? const Color(0xFF2C2C2E) : Colors.white,
@@ -871,7 +797,11 @@ class _CircleIconButton extends StatelessWidget {
           customBorder: const CircleBorder(),
           onTap: onTap,
           child: Center(
-            child: Icon(icon, color: color, size: 32),
+            child: Icon(
+              icon,
+              color: isEnabled ? color : AppTheme.secondaryText(context).withValues(alpha: 0.5),
+              size: iconSize,
+            ),
           ),
         ),
       ),
@@ -894,12 +824,14 @@ class _PollCard extends ConsumerWidget {
     required this.dragOffset,
     required this.width,
     required this.height,
+    required this.isDark,
   });
 
   final Poll poll;
   final Offset dragOffset;
   final double width;
   final double height;
+  final bool isDark;
 
   /// Avatar/kullanici adina dokununca yazarin profiline gidilebilir mi?
   /// Anonim anketlerde (yazar zaten gizli) ve test/seed amacli sistem
@@ -937,7 +869,7 @@ class _PollCard extends ConsumerWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: AppTheme.surfaceCard(context),
+        color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
         borderRadius: BorderRadius.circular(32),
         boxShadow: AppTheme.softShadow,
       ),
@@ -947,7 +879,7 @@ class _PollCard extends ConsumerWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildHeader(context, ref),
+              _buildHeader(context, ref, isDark),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Text(
@@ -957,13 +889,13 @@ class _PollCard extends ConsumerWidget {
                   style: GoogleFonts.inter(
                     fontWeight: FontWeight.w600,
                     fontSize: 16,
-                    color: AppTheme.primaryText(context),
+                    color: isDark ? Colors.white : const Color(0xFF1C1C1E),
                   ),
                 ),
               ),
               const SizedBox(height: 10),
               Expanded(
-                child: poll.pollType == 'ab' ? _buildAbImages(context) : _buildSingleImage(context),
+                child: poll.pollType == 'ab' ? _buildAbImages(isDark) : _buildSingleImage(isDark),
               ),
             ],
           ),
@@ -981,7 +913,7 @@ class _PollCard extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(20),
                   gradient: LinearGradient(
                     colors: [
-                      AppTheme.coral.withValues(alpha: 0.9),
+                      AppTheme.primaryBrand.withValues(alpha: 0.9),
                       const Color(0xFF8B5CF6).withValues(alpha: 0.9),
                     ],
                   ),
@@ -1001,7 +933,7 @@ class _PollCard extends ConsumerWidget {
     );
   }
 
-  Widget _buildHeader(BuildContext context, WidgetRef ref) {
+  Widget _buildHeader(BuildContext context, WidgetRef ref, bool isDark) {
     final canOpenProfile = _canOpenAuthorProfile;
 
     return Padding(
@@ -1018,8 +950,8 @@ class _PollCard extends ConsumerWidget {
                 ? UserAvatar(userId: poll.authorId, radius: 16)
                 : CircleAvatar(
                     radius: 16,
-                    backgroundColor: AppTheme.coral.withValues(alpha: 0.12),
-                    child: Icon(Icons.person, size: 17, color: AppTheme.coral),
+                    backgroundColor: AppTheme.primaryBrand.withValues(alpha: 0.12),
+                    child: Icon(Icons.person, size: 17, color: AppTheme.primaryBrand),
                   ),
           ),
           const SizedBox(width: 10),
@@ -1028,7 +960,7 @@ class _PollCard extends ConsumerWidget {
               onTap: canOpenProfile ? () => _openAuthorProfile(context, ref) : null,
               child: Text(
                 poll.displayAuthorName,
-                style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 14, color: AppTheme.primaryText(context)),
+                style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 14, color: isDark ? Colors.white : const Color(0xFF1C1C1E)),
               ),
             ),
           ),
@@ -1037,14 +969,14 @@ class _PollCard extends ConsumerWidget {
           if (!poll.isVoted)
             Text(
               formatRelativeTime(poll.createdAt),
-              style: GoogleFonts.inter(fontSize: 12, color: AppTheme.secondaryText(context), fontWeight: FontWeight.w400),
+              style: GoogleFonts.inter(fontSize: 12, color: isDark ? const Color(0xFF98989A) : const Color(0xFF8E8E93), fontWeight: FontWeight.w400),
             ),
         ],
       ),
     );
   }
 
-  Widget _buildAbImages(BuildContext context) {
+  Widget _buildAbImages(bool isDark) {
     return Stack(
       alignment: Alignment.center,
       children: [
@@ -1054,7 +986,7 @@ class _PollCard extends ConsumerWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  _networkImage(context, poll.optionA?.imageUrl),
+                  _networkImage(isDark, poll.optionA?.imageUrl),
                   Positioned(
                     left: 10,
                     bottom: 10,
@@ -1067,7 +999,7 @@ class _PollCard extends ConsumerWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  _networkImage(context, poll.optionB?.imageUrl),
+                  _networkImage(isDark, poll.optionB?.imageUrl),
                   Positioned(
                     right: 10,
                     bottom: 10,
@@ -1097,11 +1029,11 @@ class _PollCard extends ConsumerWidget {
     );
   }
 
-  Widget _buildSingleImage(BuildContext context) {
+  Widget _buildSingleImage(bool isDark) {
     return Stack(
       fit: StackFit.expand,
       children: [
-        _networkImage(context, poll.optionYes?.imageUrl),
+        _networkImage(isDark, poll.optionYes?.imageUrl),
         Positioned(left: 10, bottom: 10, child: _optionBadge('H', AppTheme.actionCoral, 'Hayır')),
         Positioned(
           right: 10,
@@ -1162,8 +1094,8 @@ class _PollCard extends ConsumerWidget {
     );
   }
 
-  Widget _networkImage(BuildContext context, String? url) {
-    if (url == null) return Container(color: AppTheme.pillBackground(context));
+  Widget _networkImage(bool isDark, String? url) {
+    if (url == null) return Container(color: isDark ? const Color(0xFF2C2C2E) : const Color(0xFFF0F0F0));
     return Image.network(url, fit: BoxFit.cover, width: double.infinity);
   }
 }
@@ -1266,8 +1198,10 @@ class PollResultBars extends ConsumerWidget {
                 // TAM ORTASINDA duruyor.
                 _ActionButton(
                   icon: isFavorited ? Icons.favorite : Icons.favorite_border,
-                  backgroundColor: AppTheme.mint,
-                  iconColor: Colors.white,
+                  backgroundColor: isFavorited 
+                      ? AppTheme.carmine 
+                      : (Theme.of(context).brightness == Brightness.dark ? const Color(0xFF2C2C2E) : Colors.white),
+                  iconColor: isFavorited ? Colors.white : AppTheme.carmine,
                   size: _heartSize,
                   onTap: onToggleFavorite,
                 ),
@@ -1397,4 +1331,59 @@ String _formatVoteCount(int count) {
     buffer.write(digits[i]);
   }
   return buffer.toString();
+}
+
+class _AutoRefreshEmptyState extends StatefulWidget {
+  final VoidCallback onRefresh;
+  final String message;
+
+  const _AutoRefreshEmptyState({
+    required this.onRefresh,
+    required this.message,
+  });
+
+  @override
+  State<_AutoRefreshEmptyState> createState() => _AutoRefreshEmptyStateState();
+}
+
+class _AutoRefreshEmptyStateState extends State<_AutoRefreshEmptyState> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    // Arka planda 5 saniyede bir otomatik yenile
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
+      widget.onRefresh();
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const CircularProgressIndicator(),
+            const SizedBox(height: 24),
+            Text(
+              widget.message,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    color: AppTheme.secondaryText(context),
+                  ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

@@ -92,7 +92,9 @@ final homeFeedProvider = FutureProvider.family<List<Poll>, String?>((ref, catego
   final authorIds = pollRows.map((p) => p['author_id'] as String).toSet().toList();
   final usernamesById = await fetchUsernames(authorIds);
 
-  return _parsePollsWithOptions(pollRows, usernamesById: usernamesById);
+  return _parsePollsWithOptions(pollRows, usernamesById: usernamesById)
+      .where((p) => !p.isConcluded)
+      .toList();
 });
 
 /// "Takip Ettiklerim" sekmesi: sadece takip edilen kullanicilarin actigi

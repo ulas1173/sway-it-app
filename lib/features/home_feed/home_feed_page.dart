@@ -158,13 +158,13 @@ class _CategoryChipsBar extends StatelessWidget {
                     ? const LinearGradient(
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
-                        colors: [AppTheme.coral, Color(0xFF8B5CF6)],
+                        colors: [AppTheme.primaryBrand, Color(0xFF8B5CF6)],
                       )
                     : null,
                 color: isSelected ? null : AppTheme.pillBackground(context),
                 borderRadius: BorderRadius.circular(20),
                 boxShadow: isSelected
-                    ? [BoxShadow(color: AppTheme.coral.withValues(alpha: 0.28), blurRadius: 16, offset: const Offset(0, 6))]
+                    ? [BoxShadow(color: AppTheme.primaryBrand.withValues(alpha: 0.28), blurRadius: 16, offset: const Offset(0, 6))]
                     : null,
               ),
               alignment: Alignment.center,
@@ -290,7 +290,7 @@ class _GridPollCard extends StatelessWidget {
                       borderRadius: BorderRadius.circular(20),
                       gradient: LinearGradient(
                         colors: [
-                          AppTheme.coral.withValues(alpha: 0.9),
+                          AppTheme.primaryBrand.withValues(alpha: 0.9),
                           const Color(0xFF8B5CF6).withValues(alpha: 0.9),
                         ],
                       ),

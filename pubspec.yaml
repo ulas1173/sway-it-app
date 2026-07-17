@@ -51,6 +51,7 @@ dependencies:
   # Kesfet aramasindaki "Onceki Aramalar" gecmisini cihazda yerel olarak
   # saklamak icin (bkz. recent_search_repository.dart).
   shared_preferences: ^2.3.3
+  image_cropper: ^12.2.1
 
 dev_dependencies:
   flutter_test:

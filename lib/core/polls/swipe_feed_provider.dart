@@ -103,7 +103,7 @@ final swipeFeedProvider = FutureProvider.autoDispose<List<Poll>>((ref) async {
     usernamesById: usernamesById,
     favoritedIds: favoritedIds,
     myVotesByPollId: myVotes,
-  );
+  ).where((p) => !p.isConcluded).toList();
 });
 
 /// Kesfet gridinden bir ankete dokunulunca cagrilir: SADECE o kategoriden
@@ -140,7 +140,7 @@ Future<List<Poll>> fetchCategoryScopedSwipeFeed({
     usernamesById: usernamesById,
     favoritedIds: favoritedIds,
     myVotesByPollId: myVotes,
-  );
+  ).where((p) => !p.isConcluded).toList();
 
   if (initialPollId == null) return polls;
 

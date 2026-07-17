@@ -15,7 +15,12 @@ class AppTheme {
 
   // Aydınlık mod - prototip (SwayUp) paleti: mercan kırmızısı + canlı mavi,
   // açık mavi-gri zemin üzerinde beyaz kartlar.
-  static const coral = Color(0xFFFF5A5F); // Mercan (A / birincil)
+  // Yeni genç ve dinamik ana tema rengi (Elektrik İndigo)
+  static const primaryBrand = Color(0xFF6366F1);
+
+  // Eski ana tema rengi olan Mercan, artık SADECE oylama bölümü
+  // (kalp/beğeni ikonları ve swipe kartları) için kullanılıyor.
+  static const coral = Color(0xFFFF5A5F);
   static const skyBlue = Color(0xFF4A80F0); // Canlı mavi (B / ikincil)
   static const amber = Color(0xFFF7B500); // Kehribar (coin/enerji)
   static const carmine = Color(0xFF9F1239); // Karmin (hata)
@@ -124,7 +129,7 @@ class AppTheme {
 
   static ThemeData get light {
     final colorScheme = ColorScheme.fromSeed(
-      seedColor: coral,
+      seedColor: primaryBrand,
       brightness: Brightness.light,
     ).copyWith(
       secondary: skyBlue,
@@ -169,12 +174,12 @@ class AppTheme {
       // hafif/yumusak bir golge (softShadow, ilgili sayfada uygulaniyor).
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: Colors.white,
-        indicatorColor: coral.withValues(alpha: 0.2),
+        indicatorColor: primaryBrand.withValues(alpha: 0.2),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       ),
       chipTheme: ChipThemeData(
         backgroundColor: Colors.white,
-        selectedColor: coral.withValues(alpha: 0.2),
+        selectedColor: primaryBrand.withValues(alpha: 0.2),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       ),
     );
@@ -190,12 +195,20 @@ class AppTheme {
       surface: darkCard,
       surfaceContainerHighest: darkCardElevated,
       onSurface: Colors.white,
+      // Emulator veya sistemin arkaplan olarak sacma bir renk uretmesini onlemek icin:
+      background: oledBlack,
+      onBackground: Colors.white,
     );
 
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
       colorScheme: colorScheme,
+      // Odak (focus) veya sistem highlight cercevelerini kapatmak icin:
+      focusColor: Colors.transparent,
+      hoverColor: Colors.transparent,
+      highlightColor: Colors.transparent,
+      splashColor: Colors.transparent,
       // Instagram/Twitter'in modern iOS koyu mod standardi: lacivert
       // (slate900) yerine tam OLED siyahi.
       scaffoldBackgroundColor: oledBlack,

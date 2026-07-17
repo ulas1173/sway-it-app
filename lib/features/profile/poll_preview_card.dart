@@ -51,7 +51,7 @@ class PollPreviewCard extends StatelessWidget {
         // Feed kartlarindaki premium isilti / glow.
         boxShadow: [
           BoxShadow(
-            color: AppTheme.coral.withValues(alpha: 0.15),
+            color: AppTheme.primaryBrand.withValues(alpha: 0.15),
             blurRadius: 25,
             spreadRadius: 2,
           ),
@@ -147,7 +147,7 @@ class PollPreviewCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(20),
                   gradient: LinearGradient(
                     colors: [
-                      AppTheme.coral.withValues(alpha: 0.9),
+                      AppTheme.primaryBrand.withValues(alpha: 0.9),
                       const Color(0xFF8B5CF6).withValues(alpha: 0.9),
                     ],
                   ),

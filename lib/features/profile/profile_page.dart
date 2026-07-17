@@ -508,11 +508,22 @@ class _ProfileTabs extends ConsumerWidget {
               _FollowStatsRow(userId: userId),
               const SizedBox(height: 12),
               if (isOwnProfile)
-                OutlinedButton.icon(
+                FilledButton.tonalIcon(
                   icon: const Icon(Icons.edit_outlined, size: 16),
                   label: const Text('Profili Düzenle'),
                   onPressed: () => Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const EditProfilePage()),
+                  ),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Theme.of(context).brightness == Brightness.dark 
+                        ? AppTheme.darkCardElevated 
+                        : Colors.black.withValues(alpha: 0.05),
+                    foregroundColor: Theme.of(context).brightness == Brightness.dark 
+                        ? Colors.white 
+                        : AppTheme.lightInk,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
                   ),
                 )
               else
@@ -924,7 +935,7 @@ class _ProfileTabSelectorState extends State<_ProfileTabSelector> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(icon, size: 15, color: isSelected ? AppTheme.coral : inactiveColor),
+                      Icon(icon, size: 15, color: isSelected ? AppTheme.primaryBrand : inactiveColor),
                       const SizedBox(width: 4),
                       Flexible(
                         child: Text(
@@ -1081,7 +1092,7 @@ class _PollGridItem extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(20),
                   gradient: LinearGradient(
                     colors: [
-                      AppTheme.coral.withValues(alpha: 0.9),
+                      AppTheme.primaryBrand.withValues(alpha: 0.9),
                       const Color(0xFF8B5CF6).withValues(alpha: 0.9),
                     ],
                   ),
@@ -1099,10 +1110,27 @@ class _PollGridItem extends ConsumerWidget {
           Positioned(
             left: 4,
             bottom: 4,
-            child: resultsAsync.when(
-              data: (results) => _buildBadge(results),
-              loading: () => const SizedBox.shrink(),
-              error: (_, _) => const SizedBox.shrink(),
+            child: Row(
+              children: [
+                if (poll.isConcluded)
+                  Container(
+                    margin: const EdgeInsets.only(right: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.6),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      'Sonuçlandı',
+                      style: GoogleFonts.inter(fontSize: 9, color: Colors.white, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                resultsAsync.when(
+                  data: (results) => _buildBadge(results),
+                  loading: () => const SizedBox.shrink(),
+                  error: (_, _) => const SizedBox.shrink(),
+                ),
+              ],
             ),
           ),
         ],

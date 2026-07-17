@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/categories/category_providers.dart';
@@ -45,7 +46,27 @@ class _PollCreatePageState extends ConsumerState<PollCreatePage> {
 
   Future<void> _pickImage(void Function(XFile) onPicked) async {
     final file = await _picker.pickImage(source: ImageSource.gallery, imageQuality: 85);
-    if (file != null && mounted) setState(() => onPicked(file));
+    if (file == null) return;
+
+    final croppedFile = await ImageCropper().cropImage(
+      sourcePath: file.path,
+      uiSettings: [
+        AndroidUiSettings(
+          toolbarTitle: 'Fotoğrafı Kırp',
+          toolbarColor: AppTheme.primaryBrand,
+          toolbarWidgetColor: Colors.white,
+          initAspectRatio: CropAspectRatioPreset.original,
+          lockAspectRatio: false,
+        ),
+        IOSUiSettings(
+          title: 'Fotoğrafı Kırp',
+        ),
+      ],
+    );
+
+    if (croppedFile != null && mounted) {
+      setState(() => onPicked(XFile(croppedFile.path)));
+    }
   }
 
   bool get _imagesReady => _pollType == 'ab'
@@ -115,10 +136,12 @@ class _PollCreatePageState extends ConsumerState<PollCreatePage> {
             _PollTypeSegmentedControl(
               value: _pollType,
               onChanged: (value) => setState(() {
+                if (value == 'single' && _pollType == 'ab') {
+                  _imageSingle = _imageA ?? _imageB;
+                } else if (value == 'ab' && _pollType == 'single') {
+                  _imageA = _imageSingle;
+                }
                 _pollType = value;
-                _imageA = null;
-                _imageB = null;
-                _imageSingle = null;
               }),
             ),
             const SizedBox(height: 24),
@@ -195,7 +218,7 @@ class _PollCreatePageState extends ConsumerState<PollCreatePage> {
                   Switch.adaptive(
                     value: _isAnonymous,
                     onChanged: (v) => setState(() => _isAnonymous = v),
-                    activeThumbColor: AppTheme.coral,
+                    activeThumbColor: AppTheme.primaryBrand,
                   ),
                 ],
               ),
@@ -220,7 +243,6 @@ class _PollCreatePageState extends ConsumerState<PollCreatePage> {
   }
 
   Widget _buildAbImagePickers() {
-    final scheme = Theme.of(context).colorScheme;
     return Row(
       children: [
         Expanded(
@@ -229,7 +251,7 @@ class _PollCreatePageState extends ConsumerState<PollCreatePage> {
             image: _imageA,
             onTap: () => _pickImage((f) => _imageA = f),
             labelController: _labelAController,
-            accentColor: scheme.primary,
+            accentColor: AppTheme.actionCoral,
           ),
         ),
         const SizedBox(width: 14),
@@ -239,7 +261,7 @@ class _PollCreatePageState extends ConsumerState<PollCreatePage> {
             image: _imageB,
             onTap: () => _pickImage((f) => _imageB = f),
             labelController: _labelBController,
-            accentColor: scheme.secondary,
+            accentColor: AppTheme.actionSky,
           ),
         ),
       ],
@@ -312,15 +334,25 @@ class _PollTypeSegmentedControl extends StatelessWidget {
   Widget build(BuildContext context) {
     final selectedIndex = _options.indexWhere((o) => o.$1 == value);
 
+    // BÜYÜK HATA DÜZELTMESİ (Red Screen Fix):
+    // LayoutBuilder'ın builder fonksiyonu (layout aşaması) içinde Theme.of(context) 
+    // çağırmak, Flutter framework'ünde (özellikle yeni versiyonlarda veya yaşam döngüsü 
+    // değişikliklerinde) 'Element? ancestor = dependent._parent' exception'ına yol açar.
+    // Tüm temaya bağlı renkleri LayoutBuilder'ın DIŞINDA (build aşamasında) çözümlüyoruz.
+    final pillBgColor = AppTheme.pillBackground(context);
+    final pillSelColor = AppTheme.pillSelected(context);
+    final textPrimColor = AppTheme.primaryText(context);
+    final textSecColor = AppTheme.secondaryText(context);
+
     return Container(
       height: 48,
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: AppTheme.pillBackground(context),
+        color: pillBgColor,
         borderRadius: BorderRadius.circular(20),
       ),
       child: LayoutBuilder(
-        builder: (context, constraints) {
+        builder: (layoutContext, constraints) {
           final segmentWidth = constraints.maxWidth / _options.length;
           return Stack(
             children: [
@@ -332,7 +364,7 @@ class _PollTypeSegmentedControl extends StatelessWidget {
                   width: segmentWidth,
                   height: double.infinity,
                   decoration: BoxDecoration(
-                    color: AppTheme.pillSelected(context),
+                    color: pillSelColor,
                     borderRadius: BorderRadius.circular(16),
                     boxShadow: AppTheme.softShadowSmall,
                   ),
@@ -352,7 +384,7 @@ class _PollTypeSegmentedControl extends StatelessWidget {
                           style: GoogleFonts.inter(
                             fontSize: 12.5,
                             fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                            color: isSelected ? AppTheme.primaryText(context) : AppTheme.secondaryText(context),
+                            color: isSelected ? textPrimColor : textSecColor,
                           ),
                         ),
                       ),
@@ -495,12 +527,12 @@ class _GradientSubmitButton extends StatelessWidget {
             ? const LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [AppTheme.coral, Color(0xFF8B5CF6)],
+                colors: [AppTheme.primaryBrand, Color(0xFF8B5CF6)],
               )
             : null,
         color: enabled ? null : AppTheme.pillBackground(context),
         boxShadow: enabled
-            ? [BoxShadow(color: AppTheme.coral.withValues(alpha: 0.32), blurRadius: 25, spreadRadius: 0, offset: const Offset(0, 10))]
+            ? [BoxShadow(color: AppTheme.primaryBrand.withValues(alpha: 0.32), blurRadius: 25, spreadRadius: 0, offset: const Offset(0, 10))]
             : null,
       ),
       child: Material(

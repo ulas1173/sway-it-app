@@ -211,7 +211,7 @@ class ProfileRepository {
     final entries = <VoteHistoryEntry>[];
     for (final row in rows) {
       final poll = pollsById[row['poll_id']];
-      if (poll == null || !poll.isConcluded) continue; // aktif anketler haric
+      if (poll == null) continue; // aktif anketler dahil edildi
 
       PollOption? chosenOption;
       for (final o in poll.options) {

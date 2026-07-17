@@ -61,7 +61,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
           Positioned(
             top: -80,
             left: -60,
-            child: _blob(AppTheme.coral, 260),
+            child: _blob(AppTheme.primaryBrand, 260),
           ),
           Positioned(
             bottom: -100,
@@ -154,7 +154,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                                   decoration: BoxDecoration(
                                     borderRadius: BorderRadius.circular(26),
                                     gradient: const LinearGradient(
-                                      colors: [AppTheme.coral, AppTheme.skyBlue],
+                                      colors: [AppTheme.primaryBrand, AppTheme.skyBlue],
                                     ),
                                   ),
                                   child: Material(
@@ -224,7 +224,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
             angle: 0.20,
             child: _miniCard(AppTheme.amber.withValues(alpha: 0.55), offsetY: 6),
           ),
-          _miniCard(AppTheme.coral, offsetY: 0, icon: Icons.swipe_rounded),
+          _miniCard(AppTheme.primaryBrand, offsetY: 0, icon: Icons.swipe_rounded),
         ],
       ),
     );
@@ -276,7 +276,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
       ),
       focusedBorder: const OutlineInputBorder(
         borderRadius: BorderRadius.all(Radius.circular(14)),
-        borderSide: BorderSide(color: AppTheme.coral, width: 1.5),
+        borderSide: BorderSide(color: AppTheme.primaryBrand, width: 1.5),
       ),
     );
   }
