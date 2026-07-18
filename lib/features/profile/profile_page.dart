@@ -715,13 +715,32 @@ class _FollowButtonState extends ConsumerState<_FollowButton> {
       return const SizedBox(height: 32, width: 32, child: CircularProgressIndicator(strokeWidth: 2));
     }
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    
+    // "Profili Düzenle" butonuyla birebir aynı renk ve padding tanımları
+    final bgColor = isDark ? AppTheme.darkCardElevated : Colors.black.withValues(alpha: 0.05);
+    final fgColor = isDark ? Colors.white : AppTheme.lightInk;
+
     return _isFollowing!
         ? OutlinedButton(
             onPressed: _isBusy ? null : _toggle,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: fgColor,
+              side: BorderSide(color: isDark ? AppTheme.darkBorder : Colors.black.withValues(alpha: 0.1)),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+            ),
             child: const Text('Takip Ediliyor'),
           )
         : FilledButton(
             onPressed: _isBusy ? null : _toggle,
+            style: FilledButton.styleFrom(
+              backgroundColor: bgColor,
+              foregroundColor: fgColor,
+              elevation: 0,
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+            ),
             child: const Text('Takip Et'),
           );
   }
