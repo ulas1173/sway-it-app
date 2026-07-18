@@ -9,6 +9,98 @@ import '../../models/profile.dart';
 import '../profile/profile_providers.dart';
 import '../wallet/wallet_providers.dart';
 
+/// "Letterbox Blur" görsel widget'ı: WhatsApp Durum / Instagram Stories
+/// tarzında, farklı en-boy oranındaki fotoğrafları kırpmadan gösterir.
+class BlurredFitImage extends StatelessWidget {
+  const BlurredFitImage({
+    super.key,
+    required this.url,
+    this.placeholder,
+    this.blurSigma = 22.0,
+    this.darkenOpacity = 0.18,
+  });
+
+  final String? url;
+  final Widget? placeholder;
+  final double blurSigma;
+  final double darkenOpacity;
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = placeholder ?? Container(color: AppTheme.pillBackground(context));
+
+    if (url == null || url!.isEmpty) {
+      return fallback;
+    }
+
+    // ONEMLI DUZELTME: Iki ayri Image.network(url) cagrisi (biri cover,
+    // biri contain) yerine TEK bir ImageProvider olusturup HER IKI katmanda
+    // da onu paylasiyoruz. Onceki halde iki ayri Image widget'i, ayni URL
+    // icin bagimsiz iki cozumleme/decode zinciri olusturuyordu; bunlardan
+    // biri (genellikle "contain" ust katman) bazen sessizce basarisiz
+    // olurken digeri (blur alt katman) basariyla yukleniyor ve ekranda
+    // SADECE bulanik halinin gorunmesine (ust katmanin hic cikmamasina)
+    // yol aciyordu. Tek ImageProvider paylasmak, ikisinin de ayni
+    // ImageStream/cache girisini kullanmasini, dolayisiyla ikisinin de
+    // birlikte basarili ya da birlikte hatali olmasini garanti eder.
+    final imageProvider = NetworkImage(url!);
+
+    // Yükleme sırasında gösterilecek ortak widget (Shimmer yerine sade bir indicator)
+    Widget buildLoading(BuildContext context) {
+      return Center(
+        child: SizedBox(
+          width: 28,
+          height: 28,
+          child: CircularProgressIndicator(
+            strokeWidth: 2.5,
+            color: AppTheme.primaryBrand,
+          ),
+        ),
+      );
+    }
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // ── Alt katman (Arka Plan Blur) ──────────────────────────────────────
+        // ImageFiltered, BackdropFilter'ın aksine yalnızca kendi child'ını
+        // blurlar. Böylece Stack içindeki render sırası kesinlikle korunur
+        // ve üstteki net görselin (kardeş widget'ın) çizimini ASLA bozmaz.
+        ImageFiltered(
+          imageFilter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
+          child: Image(
+            image: imageProvider,
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            loadingBuilder: (context, child, loadingProgress) {
+              if (loadingProgress == null) return child;
+              return const SizedBox.shrink();
+            },
+            errorBuilder: (_, _, _) => fallback,
+          ),
+        ),
+        ColoredBox(color: Colors.black.withValues(alpha: darkenOpacity)),
+
+        // ── Üst katman (Net Görsel) ─────────────────────────────────────────
+        // Ayni imageProvider'i kullaniyor - alt katman basariliysa bu da
+        // basarili olur (ayni cache girisinden okur, ikinci bir network
+        // istegi atmaz).
+        Image(
+          image: imageProvider,
+          fit: BoxFit.contain,
+          gaplessPlayback: true,
+          loadingBuilder: (context, child, loadingProgress) {
+            if (loadingProgress == null) return child;
+            return buildLoading(context);
+          },
+          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+          // Üst katman hata durumunda boşluk döner (zira alt katman fallback gösteriyor).
+        ),
+      ],
+    );
+  }
+}
+
 /// A/B karşılaştırma kartlarında iki görsel arasında görünen dairesel "VS"
 /// rozeti: buzlu cam (frosted glass) efektli. Aydınlık modda yarı saydam
 /// beyaz zemin; koyu modda (görsellerin üzerinde "düz gri daire" gibi

@@ -85,19 +85,15 @@ class PollPreviewCard extends StatelessWidget {
                       Column(
                         children: [
                           Expanded(
-                            child: Image.network(
-                              poll.optionA?.imageUrl ?? '',
-                              width: double.infinity,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) => Container(color: AppTheme.pillBackground(context)),
+                            child: BlurredFitImage(
+                              url: poll.optionA?.imageUrl,
+                              placeholder: Container(color: AppTheme.pillBackground(context)),
                             ),
                           ),
                           Expanded(
-                            child: Image.network(
-                              poll.optionB?.imageUrl ?? '',
-                              width: double.infinity,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) => Container(color: AppTheme.pillBackground(context)),
+                            child: BlurredFitImage(
+                              url: poll.optionB?.imageUrl,
+                              placeholder: Container(color: AppTheme.pillBackground(context)),
                             ),
                           ),
                         ],
@@ -123,11 +119,9 @@ class PollPreviewCard extends StatelessWidget {
                 )
               else
                 Expanded(
-                  child: Image.network(
-                    poll.optionYes?.imageUrl ?? '',
-                    width: double.infinity,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => Container(color: AppTheme.pillBackground(context)),
+                  child: BlurredFitImage(
+                    url: poll.optionYes?.imageUrl,
+                    placeholder: Container(color: AppTheme.pillBackground(context)),
                   ),
                 ),
               // Alt kisimdaki oy oranlari ve favori butonu bolumu.

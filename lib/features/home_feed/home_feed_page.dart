@@ -137,6 +137,7 @@ class _CategoryChipsBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final labels = ['Tümü', ...categories.map((c) => c.name)];
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return SizedBox(
       height: 52,
@@ -173,7 +174,13 @@ class _CategoryChipsBar extends StatelessWidget {
                 style: GoogleFonts.inter(
                   fontSize: 13,
                   fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                  color: isSelected ? Colors.white : AppTheme.secondaryText(context),
+                  // Seçili olmayan pill'lerde okunabilir kontrast: koyu modda
+                  // %85 beyaz, açık modda slate-700 tonu
+                  color: isSelected
+                      ? Colors.white
+                      : (isDark
+                          ? Colors.white.withValues(alpha: 0.75)
+                          : const Color(0xFF374151)),
                 ),
               ),
             ),
@@ -195,15 +202,34 @@ class _CategoryGrid extends ConsumerWidget {
 
     return feedAsync.when(
       data: (polls) {
-        if (polls.isEmpty) {
-          return Center(
-            child: Text(
-              'Bu kategoride henüz anket yok.',
-              style: TextStyle(color: AppTheme.secondaryText(context)),
-            ),
-          );
-        }
-        return PollGrid(polls: polls);
+        final isEmpty = polls.isEmpty;
+        return RefreshIndicator(
+          color: AppTheme.primaryBrand,
+          backgroundColor: Theme.of(context).brightness == Brightness.dark
+              ? const Color(0xFF1C1C1E)
+              : Colors.white,
+          onRefresh: () async {
+            ref.invalidate(homeFeedProvider(categoryId));
+            // Yeni verinin gelmesini bekle
+            await ref.read(homeFeedProvider(categoryId).future);
+          },
+          child: isEmpty
+              ? LayoutBuilder(
+                  builder: (ctx, constraints) => SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    child: SizedBox(
+                      height: constraints.maxHeight,
+                      child: Center(
+                        child: Text(
+                          'Bu kategoride henüz anket yok.',
+                          style: TextStyle(color: AppTheme.secondaryText(context)),
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              : PollGrid(polls: polls),
+        );
       },
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => Center(child: Text('Yüklenemedi: $e')),
@@ -219,12 +245,18 @@ class PollGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GridView.builder(
-      padding: const EdgeInsets.all(12),
+      // Kenardan eşit, düzenli bir nefes alanı için 16px padding
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      // AlwaysScrollableScrollPhysics: liste kısa bile olsa RefreshIndicator'ı
+      // tetiklemek için yeterli drag mesafesi kaydedilsin.
+      physics: const AlwaysScrollableScrollPhysics(),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2,
-        mainAxisSpacing: 14,
-        crossAxisSpacing: 14,
-        childAspectRatio: 0.75,
+        // Geniş aralık yerine kompakt ama neşe'li bir yapı için 12px
+        mainAxisSpacing: 12,
+        crossAxisSpacing: 12,
+        // 3:4 oranı — dikey foto kartı standardı (Pinterest gibi)
+        childAspectRatio: 3 / 4,
       ),
       itemCount: polls.length,
       itemBuilder: (context, index) => _GridPollCard(poll: polls[index]),
@@ -240,101 +272,135 @@ class _GridPollCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final thumbnailUrl = poll.options.isNotEmpty ? poll.options.first.imageUrl : null;
+    final isAb = poll.pollType == 'ab';
 
     return Container(
+      // softShadow: premium, geniş yayılımlı, yumuşak gölge
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: AppTheme.softShadowSmall,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: AppTheme.softShadow,
       ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(24),
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => SwipeFeedPage(categoryId: poll.categoryId, initialPollId: poll.id),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(20),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => SwipeFeedPage(categoryId: poll.categoryId, initialPollId: poll.id),
+            ),
           ),
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(24),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              thumbnailUrl != null
-                  ? Image.network(thumbnailUrl, fit: BoxFit.cover)
-                  : Container(color: AppTheme.pillBackground(context)),
-              if (poll.pollType == 'ab' && !poll.isVoted)
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                // ── Arka plan görseli (letterbox blur) ──────────────────────
+                thumbnailUrl != null
+                    ? BlurredFitImage(
+                        url: thumbnailUrl,
+                        placeholder: Container(color: AppTheme.pillBackground(context)),
+                      )
+                    : Container(color: AppTheme.pillBackground(context)),
+
+                // ── Alt gradient overlay: metin okunabilirliği için ──────────
+                // Kartın alt %55'ini kaplayan, siyaha doğru derinleşen gradyan.
                 Positioned(
-                  top: 8,
-                  right: 8,
-                  child: ClipOval(
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                      child: Container(
-                        padding: const EdgeInsets.all(5),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.32),
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
-                        ),
-                        child: const Icon(Icons.compare_arrows, size: 14, color: Colors.white),
-                      ),
-                    ),
-                  ),
-                ),
-              if (poll.isVoted)
-                Positioned(
-                  top: 8,
-                  right: 8,
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(20),
+                    height: 110,
+                    decoration: const BoxDecoration(
                       gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
                         colors: [
-                          AppTheme.primaryBrand.withValues(alpha: 0.9),
-                          const Color(0xFF8B5CF6).withValues(alpha: 0.9),
+                          Colors.transparent,
+                          Color(0xCC000000), // %80 siyah — metin rahatça okunur
                         ],
-                      ),
-                    ),
-                    child: Text(
-                      '✓ Swayledin',
-                      style: GoogleFonts.inter(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
+                        stops: [0.0, 1.0],
                       ),
                     ),
                   ),
                 ),
-              // Resmin alt yarisindan yukari dogru seffaflasan siyah gradyan:
-              // basligin arka planindaki gorsel ne olursa olsun metin daima
-              // net okunsun diye ayri, daha genis bir katman olarak eklendi.
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: Container(
-                  height: 76,
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Colors.transparent, Color(0xE6000000)],
+
+                // ── Sağ üst rozet ────────────────────────────────────────────
+                // AB anketi: karşılaştırma ikonu | Oylanmış: "Swayledin" etiketi
+                Positioned(
+                  top: 10,
+                  right: 10,
+                  child: poll.isVoted
+                      ? Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(20),
+                            gradient: LinearGradient(
+                              colors: [
+                                AppTheme.primaryBrand.withValues(alpha: 0.92),
+                                const Color(0xFF8B5CF6).withValues(alpha: 0.92),
+                              ],
+                            ),
+                          ),
+                          child: Text(
+                            '✓ Swayledin',
+                            style: GoogleFonts.inter(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                        )
+                      : isAb
+                          ? ClipOval(
+                              child: BackdropFilter(
+                                filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                                child: Container(
+                                  padding: const EdgeInsets.all(5),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withValues(alpha: 0.35),
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: Colors.white.withValues(alpha: 0.35),
+                                    ),
+                                  ),
+                                  child: const Icon(
+                                    Icons.compare_arrows_rounded,
+                                    size: 13,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                ),
+
+                // ── Soru metni: gradient üzerine, sol-alt köşe ───────────────
+                Positioned(
+                  left: 10,
+                  right: 10,
+                  bottom: 10,
+                  child: Text(
+                    poll.question,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.inter(
+                      color: Colors.white,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      height: 1.35,
+                      shadows: const [
+                        Shadow(
+                          color: Color(0x88000000),
+                          blurRadius: 6,
+                          offset: Offset(0, 1),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-              ),
-              Positioned(
-                left: 10,
-                right: 10,
-                bottom: 10,
-                child: Text(
-                  poll.question,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.inter(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w500),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

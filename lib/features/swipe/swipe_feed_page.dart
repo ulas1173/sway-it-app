@@ -58,18 +58,22 @@ class _SwipeFeedPageState extends ConsumerState<SwipeFeedPage> {
     }
   }
 
-  void _refresh() {
+  Future<void> _refresh() async {
     if (widget.followingOnly) {
       ref.invalidate(followingFeedProvider);
+      // Yeni verinin gelmesini bekle (RefreshIndicator spinnerı buna göre durur)
+      await ref.read(followingFeedProvider.future);
     } else if (widget.categoryId == null) {
       ref.invalidate(swipeFeedProvider);
+      await ref.read(swipeFeedProvider.future);
     } else {
-      setState(() {
-        _categoryFuture = fetchCategoryScopedSwipeFeed(
-          categoryId: widget.categoryId!,
-          initialPollId: widget.initialPollId,
-        );
-      });
+      // Kategori modu: future'ı yenile ve tamamlanmasını bekle
+      final newFuture = fetchCategoryScopedSwipeFeed(
+        categoryId: widget.categoryId!,
+        initialPollId: widget.initialPollId,
+      );
+      setState(() => _categoryFuture = newFuture);
+      await newFuture;
     }
   }
 
@@ -150,68 +154,92 @@ class _SwipeBody extends ConsumerWidget {
 
   final List<Poll> polls;
   final String? emptyMessage;
-  final VoidCallback onRefresh;
+
+  /// onRefresh, RefreshIndicator'ın beklediği `Future<void>` dönen callback'tir.
+  /// Spinner, Future tamamlanana kadar (provider invalidate + fetch biter) döner.
+  final Future<void> Function() onRefresh;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (polls.isEmpty) {
-      return _AutoRefreshEmptyState(
-        onRefresh: onRefresh,
-        message: emptyMessage ?? 'Yeni sway\'ler aranıyor...',
-      );
-    }
-    return _SwipeDeck(
-      initialPolls: polls,
+    // RefreshIndicator en dışta sarmalayıcı olarak duruyor.
+    // Swipe kartının yatay PanGesture'ı dikey pull gesture ile çakışmaz;
+    // Flutter, baskın yönü (dikey > 18px) tespit edince RefreshIndicator'ı,
+    // yatay baskınsa GestureDetector'ı devreye alır.
+    return RefreshIndicator(
+      color: AppTheme.primaryBrand,
+      backgroundColor: Theme.of(context).brightness == Brightness.dark
+          ? const Color(0xFF1C1C1E)
+          : Colors.white,
       onRefresh: onRefresh,
-      onVote: (poll, optionId) async {
-        // P0001 guvenlik agi: oylanmis / sonuclanmis ankete oy API'si cagrilmaz.
-        if (poll.isVoted || poll.isConcluded) return;
-        await ref.read(voteRepositoryProvider).castVote(pollId: poll.id, optionId: optionId);
-        // Profildeki "Swaylediklerim" sekmesi bu oy ile guncellensin (o anket
-        // henuz sonuclanmamis olsa da bir sonraki ziyarette taze veri gelsin).
-        final userId = supabase.auth.currentUser?.id;
-        if (userId != null) ref.invalidate(voteHistoryProvider(userId));
-        // KRITIK DUZELTME: pollResultsProvider (oy sayisi/yuzdesi) bu ankete
-        // ozel, autoDispose bir provider - eger bu anket baska bir sekmede
-        // (ornegin Profil > Favorilerim, IndexedStack sayesinde hep canli)
-        // zaten gorunuyorsa, oradaki onbellek gecersiz kilinmadan oy
-        // basariyla kaydedilse bile eski sayi/yuzde gosterilmeye devam eder.
-        ref.invalidate(pollResultsProvider(poll.id));
-        // KRITIK DUZELTME: SwayCoin bakiyesi walletBalanceProvider uzerinden
-        // Supabase Realtime (websocket) yayiniyla guncelleniyor; bu yayin
-        // veritabani islemine göre gecikmeli gelebilir ve kullanici bir
-        // sure eski bakiyeyi gormeye devam eder. Oy basariyla kaydedildiginde
-        // (odul trigger'i ayni transaction icinde calisip bakiyeyi zaten
-        // guncellemis olur) bakiyeyi burada da gecersiz kilarak, realtime
-        // yayini beklemeden taze deger cekilmesini garantiliyoruz.
-        ref.invalidate(walletBalanceProvider);
-      },
-      onUndo: (pollId) async {
-        await ref.read(voteRepositoryProvider).undoVote(pollId: pollId);
-        // Oy geri alindiginda da ayni sekilde sonuc istatistiklerini
-        // gecersiz kil - aksi halde geri alinan oy hala sayima dahilmis
-        // gibi gorunmeye devam edebilir.
-        ref.invalidate(pollResultsProvider(pollId));
-        // Geri alma da coin odulunu (-1) ters trigger ile aninda geri alir;
-        // ayni nedenle bakiyeyi burada da gecersiz kilip senkron gosteriyoruz.
-        ref.invalidate(walletBalanceProvider);
-      },
-      // KRITIK DUZELTME: artik UI'nin "yeni durum ne olmali" diye tahmin
-      // etmesine gerek yok - toggleFavorite() once veritabaninda kaydin
-      // gercekten var olup olmadigina BAKAR, sonra DELETE ya da INSERT
-      // yapar ve GERCEK/guncel durumu dondurur. Bu, "zaten favoride olan
-      // bir anketi tekrar favorilemeye calisirken duplicate key hatasi"
-      // sorununu kokten cozer.
-      onToggleFavorite: (pollId) async {
-        final nowFavorited = await ref.read(favoriteRepositoryProvider).toggleFavorite(pollId);
-        // Profil sayfasi IndexedStack icinde onceden yuklendigi icin
-        // favoritedPollsProvider'in cache'i bayat kalabiliyor; burada
-        // invalidate ederek Profil'e gidildiginde taze liste cekilmesini
-        // (ya da halihazirda acik ise anlik yenilenmesini) sagliyoruz.
-        final userId = supabase.auth.currentUser?.id;
-        if (userId != null) ref.invalidate(favoritedPollsProvider(userId));
-        return nowFavorited;
-      },
+      // RefreshIndicator'ın kendi scroll bağlamı yok; çocuğuna iletilen
+      // ScrollNotification üzerinden çalışır. Boş durum için
+      // SingleChildScrollView + AlwaysScrollableScrollPhysics eklendi.
+      child: polls.isEmpty
+          ? LayoutBuilder(
+              builder: (ctx, constraints) => SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                child: SizedBox(
+                  height: constraints.maxHeight,
+                  child: _AutoRefreshEmptyState(
+                    onRefresh: () => onRefresh(),
+                    message: emptyMessage ?? 'Yeni sway\'ler aranıyor...',
+                  ),
+                ),
+              ),
+            )
+          : _SwipeDeck(
+              initialPolls: polls,
+              onRefresh: () => onRefresh(),
+              onVote: (poll, optionId) async {
+                // P0001 guvenlik agi: oylanmis / sonuclanmis ankete oy API'si cagrilmaz.
+                if (poll.isVoted || poll.isConcluded) return;
+                await ref.read(voteRepositoryProvider).castVote(pollId: poll.id, optionId: optionId);
+                // Profildeki "Swaylediklerim" sekmesi bu oy ile guncellensin (o anket
+                // henuz sonuclanmamis olsa bile bir sonraki ziyarette taze veri gelsin).
+                final userId = supabase.auth.currentUser?.id;
+                if (userId != null) ref.invalidate(voteHistoryProvider(userId));
+                // KRITIK DUZELTME: pollResultsProvider (oy sayisi/yuzdesi) bu ankete
+                // ozel, autoDispose bir provider - eger bu anket baska bir sekmede
+                // (ornegin Profil > Favorilerim, IndexedStack sayesinde hep canli)
+                // zaten gorunuyorsa, oradaki onbellek gecersiz kilinmadan oy
+                // basariyla kaydedilse bile eski sayi/yuzde gosterilmeye devam eder.
+                ref.invalidate(pollResultsProvider(poll.id));
+                // KRITIK DUZELTME: SwayCoin bakiyesi walletBalanceProvider uzerinden
+                // Supabase Realtime (websocket) yayiniyla guncelleniyor; bu yayin
+                // veritabani islemine göre gecikmeli gelebilir ve kullanici bir
+                // sure eski bakiyeyi gormeye devam eder. Oy basariyla kaydedildiginde
+                // (odul trigger'i ayni transaction icinde calisip bakiyeyi zaten
+                // guncellemis olur) bakiyeyi burada da gecersiz kilarak, realtime
+                // yayini beklemeden taze deger cekilmesini garantiliyoruz.
+                ref.invalidate(walletBalanceProvider);
+              },
+              onUndo: (pollId) async {
+                await ref.read(voteRepositoryProvider).undoVote(pollId: pollId);
+                // Oy geri alindiginda da ayni sekilde sonuc istatistiklerini
+                // gecersiz kil - aksi halde geri alinan oy hala sayima dahilmis
+                // gibi gorunmeye devam edebilir.
+                ref.invalidate(pollResultsProvider(pollId));
+                // Geri alma da coin odulunu (-1) ters trigger ile aninda geri alir;
+                // ayni nedenle bakiyeyi burada da gecersiz kilip senkron gosteriyoruz.
+                ref.invalidate(walletBalanceProvider);
+              },
+              // KRITIK DUZELTME: artik UI'nin "yeni durum ne olmali" diye tahmin
+              // etmesine gerek yok - toggleFavorite() once veritabaninda kaydin
+              // gercekten var olup olmadigina BAKAR, sonra DELETE ya da INSERT
+              // yapar ve GERCEK/guncel durumu dondurur. Bu, "zaten favoride olan
+              // bir anketi tekrar favorilemeye calisirken duplicate key hatasi"
+              // sorununu kokten cozer.
+              onToggleFavorite: (pollId) async {
+                final nowFavorited = await ref.read(favoriteRepositoryProvider).toggleFavorite(pollId);
+                // Profil sayfasi IndexedStack icinde onceden yuklendigi icin
+                // favoritedPollsProvider'in cache'i bayat kalabiliyor; burada
+                // invalidate ederek Profil'e gidildiginde taze liste cekilmesini
+                // (ya da halihazirda acik ise anlik yenilenmesini) sagliyoruz.
+                final userId = supabase.auth.currentUser?.id;
+                if (userId != null) ref.invalidate(favoritedPollsProvider(userId));
+                return nowFavorited;
+              },
+            ),
     );
   }
 }
@@ -233,7 +261,7 @@ class _SwipeDeck extends StatefulWidget {
   /// durumu (true = artik favoride) dondurur - UI bu donen degere gore
   /// senkronize olur, kendi tahminine guvenmez.
   final Future<bool> Function(String pollId) onToggleFavorite;
-  final VoidCallback onRefresh;
+  final Future<void> Function() onRefresh;
 
   @override
   State<_SwipeDeck> createState() => _SwipeDeckState();
@@ -462,7 +490,7 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
         children: [
           Expanded(
             child: _AutoRefreshEmptyState(
-              onRefresh: widget.onRefresh,
+              onRefresh: () => widget.onRefresh(),
               message: 'Yeni sway\'ler aranıyor...',
             ),
           ),
@@ -1095,8 +1123,12 @@ class _PollCard extends ConsumerWidget {
   }
 
   Widget _networkImage(bool isDark, String? url) {
-    if (url == null) return Container(color: isDark ? const Color(0xFF2C2C2E) : const Color(0xFFF0F0F0));
-    return Image.network(url, fit: BoxFit.cover, width: double.infinity);
+    return BlurredFitImage(
+      url: url,
+      placeholder: Container(
+        color: isDark ? const Color(0xFF2C2C2E) : const Color(0xFFF0F0F0),
+      ),
+    );
   }
 }
 
