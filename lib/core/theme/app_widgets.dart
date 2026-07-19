@@ -8,6 +8,7 @@ import 'app_theme.dart';
 import '../../models/profile.dart';
 import '../profile/profile_providers.dart';
 import '../wallet/wallet_providers.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 /// "Letterbox Blur" görsel widget'ı: WhatsApp Durum / Instagram Stories
 /// tarzında, farklı en-boy oranındaki fotoğrafları kırpmadan gösterir.
@@ -284,19 +285,10 @@ class SwayLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return SvgPicture.asset(
+      'assets/icon/sway_logo.svg',
       width: size,
       height: size,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(size * 0.32),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppTheme.primaryBrand, AppTheme.skyBlue],
-        ),
-      ),
-      alignment: Alignment.center,
-      child: Icon(Icons.trending_up_rounded, color: Colors.white, size: size * 0.62),
     );
   }
 }

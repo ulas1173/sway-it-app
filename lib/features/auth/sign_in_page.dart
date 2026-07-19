@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/auth/auth_providers.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/app_widgets.dart';
 import 'sign_up_page.dart';
 
 class SignInPage extends ConsumerStatefulWidget {
@@ -79,7 +80,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        _buildSignatureCards(),
+                        const SwayLogo(size: 92),
                         const SizedBox(height: 28),
                         Text(
                           'SwayIt',
@@ -208,43 +209,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
     );
   }
 
-  /// Marka imzasi: hafifce donuk, ust uste binmis 3 "sway karti" - urunun
-  /// swipe/karsilastirma konseptini soyut bir sekilde temsil ediyor.
-  Widget _buildSignatureCards() {
-    return SizedBox(
-      height: 92,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Transform.rotate(
-            angle: -0.24,
-            child: _miniCard(AppTheme.skyBlue.withValues(alpha: 0.55), offsetY: 6),
-          ),
-          Transform.rotate(
-            angle: 0.20,
-            child: _miniCard(AppTheme.amber.withValues(alpha: 0.55), offsetY: 6),
-          ),
-          _miniCard(AppTheme.primaryBrand, offsetY: 0, icon: Icons.swipe_rounded),
-        ],
-      ),
-    );
-  }
 
-  Widget _miniCard(Color color, {required double offsetY, IconData? icon}) {
-    return Transform.translate(
-      offset: Offset(0, offsetY),
-      child: Container(
-        width: 64,
-        height: 84,
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 12, offset: Offset(0, 6))],
-        ),
-        child: icon != null ? Icon(icon, color: Colors.white, size: 28) : null,
-      ),
-    );
-  }
 
   Widget _blob(Color color, double size) {
     return Container(
