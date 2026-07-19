@@ -251,36 +251,7 @@ String _getPublicUrl(String storagePath) {
   return '$_supabaseUrl/storage/v1/object/public/poll-media/$storagePath';
 }
 
-// ----------------------------------------------------------------------------
-// YARDIMCI FONKSİYONLAR
-// ----------------------------------------------------------------------------
 
-/// URL'den dosya uzantısını çıkarır (png, jpg, svg.png, vs.)
-/// Wikimedia thumb URL'leri genelde ".svg.png" gibi biter.
-String _extensionFromUrl(String url) {
-  final path = Uri.parse(url).path;
-  // Son segmenti al (örn: "250px-Netflix_2015_logo.svg.png")
-  final lastSegment = path.split('/').last;
-  final dotIdx = lastSegment.lastIndexOf('.');
-  if (dotIdx < 0) return 'jpg';
-  return lastSegment.substring(dotIdx + 1).toLowerCase(); // "png" veya "jpg"
-}
-
-/// URL'den MIME type tahmin eder.
-String _mimeFromExtension(String ext) {
-  switch (ext) {
-    case 'jpg':
-    case 'jpeg':
-      return 'image/jpeg';
-    case 'webp':
-      return 'image/webp';
-    case 'gif':
-      return 'image/gif';
-    case 'png':
-    default:
-      return 'image/png';
-  }
-}
 
 // ----------------------------------------------------------------------------
 // SWAY KULLANICISI OTURUM AÇMA

@@ -148,23 +148,54 @@ class _PollCreatePageState extends ConsumerState<PollCreatePage> {
             _SectionLabel('Kategori'),
             const SizedBox(height: 10),
             categoriesAsync.when(
-              data: (categories) => _BubbleField(
-                child: DropdownButtonFormField<String>(
+              data: (categories) {
+                return FormField<String>(
                   initialValue: _selectedCategoryId,
-                  decoration: InputDecoration(
-                    border: InputBorder.none,
-                    isDense: true,
-                    hintText: 'Bir kategori seç',
-                    hintStyle: GoogleFonts.inter(color: AppTheme.secondaryText(context), fontSize: 14),
-                  ),
-                  style: GoogleFonts.inter(fontSize: 14, color: AppTheme.primaryText(context), fontWeight: FontWeight.w500),
-                  items: categories
-                      .map((c) => DropdownMenuItem(value: c.id, child: Text(c.name)))
-                      .toList(),
-                  onChanged: (value) => setState(() => _selectedCategoryId = value),
-                  validator: (v) => v == null ? 'Kategori seçmelisin' : null,
-                ),
-              ),
+                  validator: (v) => _selectedCategoryId == null ? 'Kategori seçmelisin' : null,
+                  builder: (FormFieldState<String> field) {
+                    final selectedCategory = categories.where((c) => c.id == _selectedCategoryId).firstOrNull;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _BubbleField(
+                          padding: EdgeInsets.zero,
+                          child: InkWell(
+                            onTap: () {
+                              _showCategoryBottomSheet(categories, field);
+                            },
+                            borderRadius: BorderRadius.circular(16),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    selectedCategory?.name ?? 'Bir kategori seç',
+                                    style: GoogleFonts.inter(
+                                      color: selectedCategory != null ? AppTheme.primaryText(context) : AppTheme.secondaryText(context),
+                                      fontSize: 14,
+                                      fontWeight: selectedCategory != null ? FontWeight.w500 : FontWeight.w400,
+                                    ),
+                                  ),
+                                  Icon(Icons.keyboard_arrow_down_rounded, color: AppTheme.secondaryText(context)),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (field.hasError)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6, left: 12),
+                            child: Text(
+                              field.errorText!,
+                              style: GoogleFonts.inter(color: AppTheme.carmine, fontSize: 12, fontWeight: FontWeight.w500),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                );
+              },
               loading: () => const Padding(
                 padding: EdgeInsets.symmetric(vertical: 8),
                 child: LinearProgressIndicator(),
@@ -239,6 +270,89 @@ class _PollCreatePageState extends ConsumerState<PollCreatePage> {
           ],
         ),
       ),
+    );
+  }
+
+  void _showCategoryBottomSheet(List categories, FormFieldState<String> field) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) {
+        return Container(
+          decoration: BoxDecoration(
+            color: AppTheme.surfaceCard(context),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          padding: const EdgeInsets.only(top: 12, bottom: 24),
+          child: SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Handle bar
+                Container(
+                  width: 48,
+                  height: 5,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: AppTheme.secondaryText(context).withValues(alpha: 0.3),
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+                Text(
+                  'Kategori Seç',
+                  style: GoogleFonts.poppins(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.primaryText(context),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: categories.length,
+                    itemBuilder: (context, index) {
+                      final c = categories[index];
+                      final isSelected = c.id == _selectedCategoryId;
+                      return InkWell(
+                        onTap: () {
+                          setState(() {
+                            _selectedCategoryId = c.id;
+                          });
+                          field.didChange(c.id);
+                          Navigator.pop(context);
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                          decoration: BoxDecoration(
+                            color: isSelected ? AppTheme.primaryBrand.withValues(alpha: 0.08) : Colors.transparent,
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                c.name,
+                                style: GoogleFonts.inter(
+                                  fontSize: 15,
+                                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                                  color: isSelected ? AppTheme.primaryBrand : AppTheme.primaryText(context),
+                                ),
+                              ),
+                              if (isSelected)
+                                const Icon(Icons.check_circle_rounded, color: AppTheme.primaryBrand, size: 20),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 

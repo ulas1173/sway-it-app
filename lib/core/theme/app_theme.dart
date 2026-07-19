@@ -156,6 +156,9 @@ class AppTheme {
         titleTextStyle: GoogleFonts.poppins(
             fontWeight: FontWeight.w600, fontSize: 19, color: lightInk),
       ),
+      actionIconTheme: ActionIconThemeData(
+        backButtonIconBuilder: (BuildContext context) => const Icon(Icons.arrow_back_ios_new_rounded),
+      ),
       cardTheme: CardThemeData(
         elevation: 0,
         color: Colors.white,
@@ -195,9 +198,6 @@ class AppTheme {
       surface: darkCard,
       surfaceContainerHighest: darkCardElevated,
       onSurface: Colors.white,
-      // Emulator veya sistemin arkaplan olarak sacma bir renk uretmesini onlemek icin:
-      background: oledBlack,
-      onBackground: Colors.white,
     );
 
     return ThemeData(
@@ -222,6 +222,9 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         titleTextStyle: GoogleFonts.poppins(
             fontWeight: FontWeight.w600, fontSize: 19, color: Colors.white),
+      ),
+      actionIconTheme: ActionIconThemeData(
+        backButtonIconBuilder: (BuildContext context) => const Icon(Icons.arrow_back_ios_new_rounded),
       ),
       // KRITIK DUZELTME: koyu modda kartlarda ARTIK kenarlik (border)
       // kullanilmiyor - "kut cizgiler yerine derinlik hissi" icin ayrisim

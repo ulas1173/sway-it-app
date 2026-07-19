@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../core/polls/favorite_repository.dart';
 import '../../core/profile/profile_providers.dart';
 import '../../core/supabase/supabase_service.dart';
 import '../../core/theme/app_theme.dart';
@@ -20,7 +21,7 @@ import 'profile_page.dart';
 /// (swipe_feed_page.dart'taki AYNI, paylasilan bilesen) ile cizilen puruzsuz
 /// yuzde cubuklari - eski "kaba gri" LinearProgressIndicator tasarimi
 /// tamamen kaldirildi.
-class PollPreviewCard extends StatelessWidget {
+class PollPreviewCard extends ConsumerStatefulWidget {
   const PollPreviewCard({super.key, required this.poll, this.highlightOptionId});
 
   final Poll poll;
@@ -31,14 +32,91 @@ class PollPreviewCard extends StatelessWidget {
   final String? highlightOptionId;
 
   @override
+  ConsumerState<PollPreviewCard> createState() => _PollPreviewCardState();
+}
+
+class _PollPreviewCardState extends ConsumerState<PollPreviewCard> {
+  late Poll _poll;
+  bool _isTogglingFavorite = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _poll = widget.poll;
+  }
+
+  Future<void> _toggleFavorite() async {
+    if (_isTogglingFavorite) return;
+    _isTogglingFavorite = true;
+
+    try {
+      if (_poll.isFavorited) {
+        final confirm = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            backgroundColor: AppTheme.surfaceCard(context),
+            surfaceTintColor: Colors.transparent,
+            title: const Text('Favorilerden çıkar'),
+            content: const Text('Bu anketi favorilerinizden çıkarmak istediğinize emin misiniz?'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: Text(
+                  'Vazgeç',
+                  style: TextStyle(
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? Colors.white70
+                        : Colors.black54,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(true),
+                child: Text('Çıkar', style: TextStyle(color: AppTheme.actionCoral)),
+              ),
+            ],
+          ),
+        );
+        if (confirm != true) return;
+      }
+
+      final optimisticValue = !_poll.isFavorited;
+      setState(() => _poll = _poll.copyWithFavorited(optimisticValue));
+
+      try {
+        final confirmedValue = await ref.read(favoriteRepositoryProvider).toggleFavorite(_poll.id);
+        
+        final userId = supabase.auth.currentUser?.id;
+        if (userId != null) {
+          ref.invalidate(favoritedPollsProvider(userId));
+        }
+
+        if (mounted && confirmedValue != optimisticValue) {
+          setState(() => _poll = _poll.copyWithFavorited(confirmedValue));
+        }
+      } catch (e) {
+        if (mounted) {
+          setState(() => _poll = _poll.copyWithFavorited(!optimisticValue));
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Favori güncellenemedi: $e')));
+        }
+      }
+    } finally {
+      if (mounted) {
+        _isTogglingFavorite = false;
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final poll = _poll;
     final isAb = poll.pollType == 'ab';
     // PollResultBars, "senin secimin" vurgusunu poll.votedOptionId'den okur.
     // Profil listelerinden gelen Poll nesnelerinde bu alan normalde bos
     // olur (bkz. profile_repository.dart) - highlightOptionId verildiyse
     // gecici bir kopya ile bu bilgiyi feed'deki AYNI bilesene tasiyoruz.
-    final effectivePoll = highlightOptionId != null
-        ? poll.copyWithVote(isVoted: true, votedOptionId: highlightOptionId)
+    final effectivePoll = widget.highlightOptionId != null
+        ? poll.copyWithVote(isVoted: true, votedOptionId: widget.highlightOptionId)
         : poll;
     final showSwayledin = effectivePoll.isVoted;
 
@@ -127,7 +205,11 @@ class PollPreviewCard extends StatelessWidget {
               // Alt kisimdaki oy oranlari ve favori butonu bolumu.
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
-                child: PollResultBars(poll: effectivePoll),
+                child: PollResultBars(
+                  poll: effectivePoll,
+                  isFavorited: effectivePoll.isFavorited,
+                  onToggleFavorite: _toggleFavorite,
+                ),
               ),
             ],
           ),

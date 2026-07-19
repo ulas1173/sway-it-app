@@ -602,7 +602,7 @@ void _openAvatarViewer(BuildContext context, WidgetRef ref, String userId) {
     // arkadaki sayfa hafifce sezilir, dikkat tamamen fotografa odaklanir.
     barrierColor: Colors.black.withValues(alpha: 0.85),
     transitionDuration: const Duration(milliseconds: 220),
-    pageBuilder: (context, _, __) => _AvatarPopup(imageUrl: avatarUrl),
+    pageBuilder: (context, _, _) => _AvatarPopup(imageUrl: avatarUrl),
     transitionBuilder: (context, animation, _, child) => FadeTransition(
       opacity: animation,
       child: ScaleTransition(

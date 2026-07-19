@@ -139,7 +139,9 @@ class ProfileRepository {
         .select('*, poll_options(*)')
         .eq('author_id', userId)
         .order('created_at', ascending: false);
-    return _parsePollsWithOptions(rows as List);
+    final polls = _parsePollsWithOptions(rows as List);
+    final myFavorites = await _fetchMyFavorites(userId, polls.map((p) => p.id).toList());
+    return polls.map((p) => p.copyWithFavorited(myFavorites.contains(p.id))).toList();
   }
 
   /// "Favoriler" sekmesi: kullanicinin favorilerine ekledigi anketler.
@@ -167,6 +169,7 @@ class ProfileRepository {
     final myVotes = await _fetchMyVotes(userId, pollIds);
     return polls.map((p) {
       final votedOptionId = myVotes[p.id];
+      p = p.copyWithFavorited(true);
       return votedOptionId != null
           ? p.copyWithVote(isVoted: true, votedOptionId: votedOptionId)
           : p;
@@ -206,6 +209,7 @@ class ProfileRepository {
         await supabase.from('polls').select('*, poll_options(*)').inFilter('id', pollIds);
 
     final polls = _parsePollsWithOptions(pollRows as List);
+    final myFavorites = await _fetchMyFavorites(userId, pollIds);
     final pollsById = {for (final p in polls) p.id: p};
 
     final entries = <VoteHistoryEntry>[];
@@ -222,9 +226,20 @@ class ProfileRepository {
       }
       if (chosenOption == null) continue;
 
-      entries.add(VoteHistoryEntry(poll: poll, chosenOption: chosenOption));
+      final pollWithFav = poll.copyWithFavorited(myFavorites.contains(poll.id));
+      entries.add(VoteHistoryEntry(poll: pollWithFav, chosenOption: chosenOption));
     }
     return entries;
+  }
+
+  Future<Set<String>> _fetchMyFavorites(String userId, List<String> pollIds) async {
+    if (pollIds.isEmpty) return {};
+    final rows = await supabase
+        .from('poll_favorites')
+        .select('poll_id')
+        .eq('user_id', userId)
+        .inFilter('poll_id', pollIds);
+    return (rows as List).map((r) => r['poll_id'] as String).toSet();
   }
 
   /// Bir anketin secenek bazli oy sayisi/yuzdesi (get_poll_results RPC'si).

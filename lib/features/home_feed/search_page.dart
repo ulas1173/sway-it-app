@@ -102,7 +102,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           titleSpacing: 0,
           leadingWidth: 44,
           leading: IconButton(
-            icon: Icon(Icons.arrow_back, color: AppTheme.primaryText(context)),
+            icon: Icon(Icons.arrow_back_ios_new_rounded, size: 20, color: AppTheme.primaryText(context)),
             onPressed: () => Navigator.of(context).pop(),
           ),
           title: _SearchField(controller: _controller, onChanged: _onChanged, onClear: _clear),

@@ -82,13 +82,26 @@ class _SwipeFeedPageState extends ConsumerState<SwipeFeedPage> {
     final categoryId = widget.categoryId;
     final followingOnly = widget.followingOnly;
 
+    final canPop = Navigator.of(context).canPop();
+
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        leadingWidth: 96,
-        leading: const Padding(
-          padding: EdgeInsets.only(left: 8),
-          child: CoinBalanceChip(),
+        leadingWidth: canPop ? 144 : 96,
+        leading: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (canPop)
+              IconButton(
+                icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+                padding: const EdgeInsets.only(left: 12, right: 4),
+                constraints: const BoxConstraints(),
+                onPressed: () => Navigator.of(context).pop(),
+              )
+            else
+              const SizedBox(width: 8),
+            const Flexible(child: CoinBalanceChip()),
+          ],
         ),
         title: followingOnly
             ? const Text('Takip Ettiklerim')
@@ -450,35 +463,65 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
     }
   }
 
-  /// Favori durumu artik ayri/gecici bir Set'te DEGIL, dogrudan ilgili
-  /// Poll nesnesinin `isFavorited` alaninda tutuluyor - bu sayede kart
-  /// ekrana ilk geldiginde (Supabase'den onceden okunmus) dogru durumu
-  /// gosterir, kalp butonu asla yanlislikla "bos" baslamaz.
+  bool _isTogglingFavorite = false;
+
   Future<void> _toggleFavorite(int pollIndex) async {
-    final poll = _polls[pollIndex];
-    // Optimistic update: butonu aninda tersine cevir, ag istegi arka
-    // planda devam eder.
-    final optimisticValue = !poll.isFavorited;
-    setState(() => _polls[pollIndex] = poll.copyWithFavorited(optimisticValue));
+    if (_isTogglingFavorite) return;
+    _isTogglingFavorite = true;
 
     try {
-      // widget.onToggleFavorite ONCE veritabaninda kaydin var olup olmadigina
-      // bakar (DELETE ya da INSERT kararini buna gore verir) ve dogrulanmis
-      // GUNCEL durumu dondurur - olasi bir yaris durumunda optimistic
-      // tahminimiz yanlissa burada duzeltilir.
-      final confirmedValue = await widget.onToggleFavorite(poll.id);
-      if (mounted && confirmedValue != optimisticValue) {
-        setState(() => _polls[pollIndex] = _polls[pollIndex].copyWithFavorited(confirmedValue));
+      final poll = _polls[pollIndex];
+
+      if (poll.isFavorited) {
+        final confirm = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            backgroundColor: AppTheme.surfaceCard(context),
+            surfaceTintColor: Colors.transparent,
+            title: const Text('Favorilerden çıkar'),
+            content: const Text('Bu anketi favorilerinizden çıkarmak istediğinize emin misiniz?'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: Text(
+                  'Vazgeç',
+                  style: TextStyle(
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? Colors.white70
+                        : Colors.black54,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(true),
+                child: Text('Çıkar', style: TextStyle(color: AppTheme.actionCoral)),
+              ),
+            ],
+          ),
+        );
+        if (confirm != true) return;
       }
-    } catch (e) {
-      // PostgrestException dahil TUM hatalar burada yakalanir: kullaniciya
-      // ASLA kirmizi hata ekrani/ham Postgres hatasi gosterilmez, sadece
-      // nazik bir Snackbar ile bilgilendirilir ve buton onceki durumuna
-      // geri alinir.
+
+      // Optimistic update: butonu aninda tersine cevir, ag istegi arka
+      // planda devam eder.
+      final optimisticValue = !poll.isFavorited;
+      setState(() => _polls[pollIndex] = poll.copyWithFavorited(optimisticValue));
+
+      try {
+        final confirmedValue = await widget.onToggleFavorite(poll.id);
+        if (mounted && confirmedValue != optimisticValue) {
+          setState(() => _polls[pollIndex] = _polls[pollIndex].copyWithFavorited(confirmedValue));
+        }
+      } catch (e) {
+        if (mounted) {
+          setState(() => _polls[pollIndex] = poll);
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text('Favori güncellenemedi: $e')));
+        }
+      }
+    } finally {
       if (mounted) {
-        setState(() => _polls[pollIndex] = poll);
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Favori güncellenemedi: $e')));
+        _isTogglingFavorite = false;
       }
     }
   }
@@ -534,30 +577,23 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
                               isDark: isDark,
                             ),
                           ),
-                        IgnorePointer(
-                          // KRITIK DUZELTME: oylanmis ya da sonuclanmis bir
-                          // ankette artik oy API'sine gidilmiyordu, ama kart
-                          // hala fiziksel olarak surukleniyordu (yalnizca
-                          // _onPanUpdate/_completeSwipe icindeki mantik kontrol
-                          // ediliyordu, dokunma olayinin kendisi engellenmiyordu).
-                          // IgnorePointer ile, bu durumda GestureDetector'a
-                          // dokunma olaylarinin hic ulasmamasini (kart tamamen
-                          // "cansiz"/tepkisiz kalmasini) garanti ediyoruz.
-                          ignoring: poll.isVoted || poll.isConcluded,
-                          child: GestureDetector(
-                            onPanUpdate: _onPanUpdate,
-                            onPanEnd: _onPanEnd,
-                            child: Transform.translate(
-                              offset: currentOffset,
-                              child: Transform.rotate(
-                                angle: angle,
-                                child: _PollCard(
-                                  poll: poll,
-                                  dragOffset: currentOffset,
-                                  width: cardWidth,
-                                  height: cardHeight,
-                                  isDark: isDark,
-                                ),
+                        // "cansiz"/tepkisiz kalmasini) garanti ediyoruz.
+                        // DIKKAT: IgnorePointer kullanmak KARTIN ICINDEKI
+                        // diger butonlari (profil, favori) da bozdugu icin,
+                        // sadece onPan event'lerini null yapiyoruz.
+                        GestureDetector(
+                          onPanUpdate: (poll.isVoted || poll.isConcluded) ? null : _onPanUpdate,
+                          onPanEnd: (poll.isVoted || poll.isConcluded) ? null : _onPanEnd,
+                          child: Transform.translate(
+                            offset: currentOffset,
+                            child: Transform.rotate(
+                              angle: angle,
+                              child: _PollCard(
+                                poll: poll,
+                                dragOffset: currentOffset,
+                                width: cardWidth,
+                                height: cardHeight,
+                                isDark: isDark,
                               ),
                             ),
                           ),
@@ -675,13 +711,9 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
                       },
                     ),
               const SizedBox(width: 16),
-              _ActionButton(
-                icon: isFavorited ? Icons.favorite : Icons.favorite_border,
-                backgroundColor: isFavorited 
-                    ? AppTheme.carmine 
-                    : (isDark ? const Color(0xFF2C2C2E) : Colors.white),
-                iconColor: isFavorited ? Colors.white : AppTheme.carmine,
-                size: 54,
+              _FavoriteHeartButton(
+                isFavorited: isFavorited,
+                size: 48,
                 onTap: () => _toggleFavorite(pollIndex),
               ),
             ],
@@ -693,54 +725,6 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
           // BottomNavigationBar / FAB ile ust uste binmeyi onlemek icin.
           const SizedBox(height: 40),
         ],
-      ),
-    );
-  }
-}
-
-class _ActionButton extends StatelessWidget {
-  const _ActionButton({
-    required this.icon,
-    required this.backgroundColor,
-    required this.iconColor,
-    required this.size,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final Color backgroundColor;
-  final Color iconColor;
-  final double size;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final isEnabled = onTap != null;
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: isEnabled
-            ? LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [backgroundColor, backgroundColor.withValues(alpha: 0.78)],
-              )
-            : null,
-        color: isEnabled ? null : AppTheme.pillBackground(context),
-        boxShadow: isEnabled
-            ? [BoxShadow(color: backgroundColor.withValues(alpha: 0.28), blurRadius: 22, offset: const Offset(0, 8))]
-            : AppTheme.softShadowSmall,
-      ),
-      child: Material(
-        color: Colors.transparent,
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: Icon(icon, color: isEnabled ? iconColor : AppTheme.secondaryText(context), size: size * 0.44),
-        ),
       ),
     );
   }
@@ -969,6 +953,7 @@ class _PollCard extends ConsumerWidget {
       child: Row(
         children: [
           GestureDetector(
+            behavior: HitTestBehavior.opaque,
             onTap: canOpenProfile ? () => _openAuthorProfile(context, ref) : null,
             // Profile gidilebilen (anonim olmayan, gercek kullanici) anketlerde
             // GERCEK profil fotografi gosterilir (UserAvatar, uygulamanin her
@@ -985,6 +970,7 @@ class _PollCard extends ConsumerWidget {
           const SizedBox(width: 10),
           Expanded(
             child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
               onTap: canOpenProfile ? () => _openAuthorProfile(context, ref) : null,
               child: Text(
                 poll.displayAuthorName,
@@ -1167,6 +1153,47 @@ class _PreVoteTotalText extends ConsumerWidget {
 /// TAM MERKEZDE kalp (favori) butonu ve onun hemen altinda ortalanmis
 /// toplam oy sayisi - simetrik/dengeli bir kompozisyon icin. Sonuclar
 /// get_poll_results RPC'sinden (pollResultsProvider) canli olarak cekilir.
+class _FavoriteHeartButton extends StatelessWidget {
+  const _FavoriteHeartButton({
+    required this.isFavorited,
+    required this.onTap,
+    required this.size,
+  });
+
+  final bool isFavorited;
+  final VoidCallback? onTap;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: isDark 
+            ? AppTheme.darkCardElevated 
+            : Colors.black.withValues(alpha: 0.05),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: Icon(
+            isFavorited ? Icons.favorite : Icons.favorite_border,
+            color: isFavorited ? AppTheme.actionCoral : AppTheme.secondaryText(context),
+            size: size * 0.55,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class PollResultBars extends ConsumerWidget {
   const PollResultBars({
     super.key,
@@ -1228,12 +1255,8 @@ class PollResultBars extends ConsumerWidget {
                 ),
                 // Kalp (favori) butonu artik sag kenarda degil, iki cubugun
                 // TAM ORTASINDA duruyor.
-                _ActionButton(
-                  icon: isFavorited ? Icons.favorite : Icons.favorite_border,
-                  backgroundColor: isFavorited 
-                      ? AppTheme.carmine 
-                      : (Theme.of(context).brightness == Brightness.dark ? const Color(0xFF2C2C2E) : Colors.white),
-                  iconColor: isFavorited ? Colors.white : AppTheme.carmine,
+                _FavoriteHeartButton(
+                  isFavorited: isFavorited,
                   size: _heartSize,
                   onTap: onToggleFavorite,
                 ),
