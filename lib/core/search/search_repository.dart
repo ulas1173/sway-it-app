@@ -10,9 +10,9 @@ import '../supabase/supabase_service.dart';
 const _searchResultLimit = 30;
 
 /// Kesfet sayfasindaki arama alani icin: hem kullanicilari (username ILIKE)
-/// hem de anketleri (question ILIKE) tarar. İki sonuc kumesi ayri tutulur
+/// hem de swayleri (question ILIKE) tarar. İki sonuc kumesi ayri tutulur
 /// (UI'da sekmelerle ayristirmak icin) - tek bir SQL sorgusunda birlestirmek
-/// sonuclarin turunu (kullanici/anket) belirsizlestirir.
+/// sonuclarin turunu (kullanici/sway) belirsizlestirir.
 class SearchRepository {
   Future<List<Profile>> searchUsers(String query) async {
     final trimmed = query.trim();

@@ -9,12 +9,12 @@ List<Poll> _parseSwipeFeedRows(
   List optionsRaw, {
   Map<String, String> usernamesById = const {},
   Set<String> favoritedIds = const {},
-  // KRITIK DUZELTME: eskiden bu bilgi SADECE anketleri listeden HARIC
+  // KRITIK DUZELTME: eskiden bu bilgi SADECE swayleri listeden HARIC
   // TUTMAK icin kullanilir, modele hic islenmezdi. Bu da su acigi
   // yaratiyordu: sunucu/istemci filtresi herhangi bir nedenle (zamanlama,
-  // RLS kenar durumu) zaten oylanmis bir anketi disarida birakmayi
+  // RLS kenar durumu) zaten oylanmis bir swayi disarida birakmayi
   // basaramazsa, kart sessizce "oylanmamis" gibi gorunuyordu (rozet
-  // gorunmuyordu). Artik bu bilgi FILTRELEMEDEN BAGIMSIZ olarak HER anket
+  // gorunmuyordu). Artik bu bilgi FILTRELEMEDEN BAGIMSIZ olarak HER sway
   // icin modele isleniyor - filtre basarisiz olsa bile UI dogru durumu
   // (rozet + sonuc cubuklari) gostermeye devam eder.
   Map<String, String> myVotesByPollId = const {},
@@ -49,9 +49,9 @@ Future<Map<String, String>> fetchUsernames(List<String> authorIds) async {
   };
 }
 
-/// Kullanicinin daha once oy verdigi anketlerin id'leri. Sunucudaki
+/// Kullanicinin daha once oy verdigi swaylerin id'leri. Sunucudaki
 /// get_swipe_feed zaten oylananlari haric tutmali; bu, RPC'nin eski bir
-/// surumu calisiyor olsa bile "ayni anket tekrar cikti" hatasini kesin
+/// surumu calisiyor olsa bile "ayni sway tekrar cikti" hatasini kesin
 /// olarak engelleyen istemci tarafi guvenlik agi.
 Future<Set<String>> fetchMyVotedPollIds() async {
   final userId = supabase.auth.currentUser?.id;
@@ -61,7 +61,7 @@ Future<Set<String>> fetchMyVotedPollIds() async {
 }
 
 /// fetchMyVotedPollIds ile ayni veriyi (poll_id -> option_id eslesmesi
-/// olarak) doner. Kesfet/Takip gridinden zaten oylanmis bir ankete
+/// olarak) doner. Kesfet/Takip gridinden zaten oylanmis bir swaye
 /// dokunuldugunda, hangi secenegin secildigini vurgulamak icin gerekli.
 Future<Map<String, String>> fetchMyVotesByPollId() async {
   final userId = supabase.auth.currentUser?.id;
@@ -73,7 +73,7 @@ Future<Map<String, String>> fetchMyVotesByPollId() async {
   };
 }
 
-/// Swipe (Tinder tarzi) besleme: get_swipe_feed() RPC'sinden anket id'lerini
+/// Swipe (Tinder tarzi) besleme: get_swipe_feed() RPC'sinden sway id'lerini
 /// alir, sonra bunlara ait secenekleri (poll_options) tek sorguda ceker.
 /// autoDispose: kullanici bu ekrandan cikinca cache temizlenir, geri
 /// donuldugunde taze bir feed cekilir.
@@ -106,8 +106,8 @@ final swipeFeedProvider = FutureProvider.autoDispose<List<Poll>>((ref) async {
   ).where((p) => !p.isConcluded).toList();
 });
 
-/// Kesfet gridinden bir ankete dokunulunca cagrilir: SADECE o kategoriden
-/// anket getirir (devamlilik icin), ve tiklanan anket sonuclarda varsa
+/// Kesfet gridinden bir swaye dokunulunca cagrilir: SADECE o kategoriden
+/// sway getirir (devamlilik icin), ve tiklanan sway sonuclarda varsa
 /// (yani hala oylanabilirse) listenin basina alinir.
 Future<List<Poll>> fetchCategoryScopedSwipeFeed({
   required String categoryId,
@@ -153,11 +153,11 @@ Future<List<Poll>> fetchCategoryScopedSwipeFeed({
   if (index == 0) return polls;
 
   // KRITIK DUZELTME: get_swipe_feed() RPC'si, kullanicinin zaten oy verdigi
-  // (veya kendi actigi) anketleri SUNUCU TARAFINDA tamamen disarida tutar -
-  // bu yuzden tiklanan anket bu durumdaysa yukaridaki listede hic bulunmaz.
+  // (veya kendi actigi) swayleri SUNUCU TARAFINDA tamamen disarida tutar -
+  // bu yuzden tiklanan sway bu durumdaysa yukaridaki listede hic bulunmaz.
   // Onceden bu durumda sessizce "index > 0" kontrolu basarisiz oluyor ve
-  // kullanici, tikladigi anket yerine listenin ilk anketiyle (rastgele
-  // baska bir ankete atlamis gibi) karsilasiyordu. Simdi bu ankete DOGRUDAN
+  // kullanici, tikladigi sway yerine listenin ilk anketiyle (rastgele
+  // baska bir swaye atlamis gibi) karsilasiyordu. Simdi bu swaye DOGRUDAN
   // erisip, "sadece sonuc goster" modunda listenin basina ekliyoruz.
   final tappedPoll = await _fetchSinglePollWithVoteState(
     initialPollId,
@@ -170,9 +170,9 @@ Future<List<Poll>> fetchCategoryScopedSwipeFeed({
   return polls;
 }
 
-/// Belirli bir anketi (kategori/oy filtresine bakmadan) dogrudan ceker ve
-/// kullanicinin bu ankete daha once verdigi oyu (varsa) isaretler. Zaten
-/// oylanmis ya da kullanicinin kendi actigi bir anket, get_swipe_feed()
+/// Belirli bir swayi (kategori/oy filtresine bakmadan) dogrudan ceker ve
+/// kullanicinin bu swaye daha once verdigi oyu (varsa) isaretler. Zaten
+/// oylanmis ya da kullanicinin kendi actigi bir sway, get_swipe_feed()
 /// tarafindan asla dondurulmedigi icin bu fallback gereklidir.
 Future<Poll?> _fetchSinglePollWithVoteState(
   String pollId,

@@ -15,8 +15,8 @@ import '../swipe/swipe_feed_page.dart' show PollResultBars;
 import 'profile_page.dart';
 
 /// Profil sekmelerinden (Sway'lerim / Swaylediklerim / Favorilerim) bir
-/// ankete dokununca acilan onizlemenin govdesi. Ana sayfadaki (Kesfet/Sway)
-/// anket kartlariyla BIREBIR AYNI gorsel dili kullanir: antrasit/OLED
+/// swaye dokununca acilan onizlemenin govdesi. Ana sayfadaki (Kesfet/Sway)
+/// sway kartlariyla BIREBIR AYNI gorsel dili kullanir: antrasit/OLED
 /// yuzeyler, yumusak golgeler, buzlu-cam secenek rozetleri ve PollResultBars
 /// (swipe_feed_page.dart'taki AYNI, paylasilan bilesen) ile cizilen puruzsuz
 /// yuzde cubuklari - eski "kaba gri" LinearProgressIndicator tasarimi
@@ -57,7 +57,7 @@ class _PollPreviewCardState extends ConsumerState<PollPreviewCard> {
             backgroundColor: AppTheme.surfaceCard(context),
             surfaceTintColor: Colors.transparent,
             title: const Text('Favorilerden çıkar'),
-            content: const Text('Bu anketi favorilerinizden çıkarmak istediğinize emin misiniz?'),
+            content: const Text('Bu swayi favorilerinizden çıkarmak istediğinize emin misiniz?'),
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(context).pop(false),
@@ -244,7 +244,7 @@ class _PollPreviewCardState extends ConsumerState<PollPreviewCard> {
   }
 }
 
-/// Anketi paylasan kullaniciyi gosteren satir: kucuk avatar + kullanici
+/// Sway'i paylasan kullaniciyi gosteren satir: kucuk avatar + kullanici
 /// adi. Dokununca ilgili kisinin profiline gidilir - eger paylasan KENDIMIZ
 /// isek (kendi Sway'imiz), yeni bir sayfa ACILMAZ, dogrudan alt menudeki
 /// Profil sekmesine gecilir (bkz. homeTabIndexProvider).

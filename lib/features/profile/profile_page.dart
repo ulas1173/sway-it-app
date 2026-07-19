@@ -47,16 +47,16 @@ class ProfilePage extends ConsumerWidget {
             ? [
                 IconButton(
                   icon: Icon(
-                    ref.watch(themeModeProvider) == ThemeMode.dark
+                    Theme.of(context).brightness == Brightness.dark
                         ? Icons.dark_mode
                         : Icons.light_mode,
                     size: 21,
                   ),
                   tooltip: 'Koyu/Aydınlık mod',
                   onPressed: () {
-                    final current = ref.read(themeModeProvider);
+                    final isDark = Theme.of(context).brightness == Brightness.dark;
                     ref.read(themeModeProvider.notifier).state =
-                        current == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
+                        isDark ? ThemeMode.light : ThemeMode.dark;
                   },
                 ),
                 PopupMenuButton<_OwnProfileAction>(
@@ -568,7 +568,7 @@ class _ProfileTabs extends ConsumerWidget {
                 userId: userId,
                 mode: _PollListMode.created,
                 emptyText: isOwnProfile
-                    ? 'Hiç Sway\'in yok.\nİlk anketini paylaşmak için + butonuna dokun.'
+                    ? 'Hiç Sway\'in yok.\nİlk swayini paylaşmak için + butonuna dokun.'
                     : 'Hiç Sway\'i yok.',
               ),
               _VoteHistoryGridTab(userId: userId),
@@ -1022,7 +1022,7 @@ class _PollGridTab extends ConsumerWidget {
   }
 }
 
-/// "Swaylediklerim" sekmesi: hangi anketlere ne oy verdigini kare grid'de gosterir.
+/// "Swaylediklerim" sekmesi: hangi swaylere ne oy verdigini kare grid'de gosterir.
 class _VoteHistoryGridTab extends ConsumerWidget {
   const _VoteHistoryGridTab({required this.userId});
 
@@ -1184,11 +1184,11 @@ class _PollGridItem extends ConsumerWidget {
 
 /// Grid'de bir ogeye dokununca acilan salt-okunur onizleme: gorsel(ler),
 /// soru ve anlik yuzdeler. Profil baglaminda oy verme burada yapilmaz
-/// (kendi anketi / zaten oylanmis / favori - hicbirinde yeni oy mantikli degil).
+/// (kendi swayi / zaten oylanmis / favori - hicbirinde yeni oy mantikli degil).
 ///
 /// KRITIK DUZELTME: eskiden burada kendi (kaba, temasiz) mini bir tasarim
 /// vardi - koyu modda da acik gri LinearProgressIndicator ve renksiz metin
-/// kullaniyordu, bu da ana sayfadaki (Kesfet/Sway) premium anket kartlarinin
+/// kullaniyordu, bu da ana sayfadaki (Kesfet/Sway) premium sway kartlarinin
 /// YANINDA cok sonuk/ilkel kaliyordu. Artik govde tamamen PollPreviewCard'a
 /// devredildi - bu da feed'deki AYNI PollResultBars bilesenini kullaniyor,
 /// boylece iki ekran arasinda birebir gorsel tutarlilik saglaniyor.

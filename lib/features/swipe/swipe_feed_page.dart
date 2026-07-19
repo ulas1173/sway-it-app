@@ -23,8 +23,8 @@ import '../profile/profile_page.dart';
 /// Iki modda calisir:
 /// - Genel mod (categoryId == null): alt gezinme cubugundaki "Sway" sekmesi
 ///   buradan acilir, get_swipe_feed() ile "senin icin" siralanmis genel akis.
-/// - Kategori modu (categoryId != null): Kesfet gridinden bir ankete
-///   dokunulunca acilir, SADECE o kategoriden anketleri (tiklanan anket ilk
+/// - Kategori modu (categoryId != null): Kesfet gridinden bir swaye
+///   dokunulunca acilir, SADECE o kategoriden swayleri (tiklanan sway ilk
 ///   sirada) gostererek kesintisiz bir devamlilik saglar.
 class SwipeFeedPage extends ConsumerStatefulWidget {
   const SwipeFeedPage({super.key, this.categoryId, this.initialPollId, this.followingOnly = false});
@@ -42,7 +42,7 @@ class SwipeFeedPage extends ConsumerStatefulWidget {
 
 class _SwipeFeedPageState extends ConsumerState<SwipeFeedPage> {
   // Kategori modunda feed bir Provider'da degil, dogrudan bir Future'da
-  // tutuluyor (kart tiklanan ankete gore siralanmasi gerektigi icin) - bu
+  // tutuluyor (kart tiklanan swaye gore siralanmasi gerektigi icin) - bu
   // yuzden "Yenile" butonu icin bu future'i yeniden olusturup setState ile
   // tetikliyoruz.
   Future<List<Poll>>? _categoryFuture;
@@ -138,13 +138,13 @@ class _SwipeFeedPageState extends ConsumerState<SwipeFeedPage> {
                   onRefresh: _refresh,
                 ),
                 loading: () => const Center(child: CircularProgressIndicator()),
-                error: (e, _) => Center(child: Text('Anketler yüklenemedi: $e')),
+                error: (e, _) => Center(child: Text('Sway\'ler yüklenemedi: $e')),
               )
           : categoryId == null
               ? ref.watch(swipeFeedProvider).when(
                     data: (polls) => _SwipeBody(polls: polls, onRefresh: _refresh),
                     loading: () => const Center(child: CircularProgressIndicator()),
-                    error: (e, _) => Center(child: Text('Anketler yüklenemedi: $e')),
+                    error: (e, _) => Center(child: Text('Sway\'ler yüklenemedi: $e')),
                   )
               : FutureBuilder<List<Poll>>(
                   future: _categoryFuture,
@@ -153,7 +153,7 @@ class _SwipeFeedPageState extends ConsumerState<SwipeFeedPage> {
                       return const Center(child: CircularProgressIndicator());
                     }
                     if (snapshot.hasError) {
-                      return Center(child: Text('Anketler yüklenemedi: ${snapshot.error}'));
+                      return Center(child: Text('Sway\'ler yüklenemedi: ${snapshot.error}'));
                     }
                     return _SwipeBody(polls: snapshot.data ?? const [], onRefresh: _refresh);
                   },
@@ -204,15 +204,15 @@ class _SwipeBody extends ConsumerWidget {
               initialPolls: polls,
               onRefresh: () => onRefresh(),
               onVote: (poll, optionId) async {
-                // P0001 guvenlik agi: oylanmis / sonuclanmis ankete oy API'si cagrilmaz.
+                // P0001 guvenlik agi: oylanmis / sonuclanmis swaye oy API'si cagrilmaz.
                 if (poll.isVoted || poll.isConcluded) return;
                 await ref.read(voteRepositoryProvider).castVote(pollId: poll.id, optionId: optionId);
-                // Profildeki "Swaylediklerim" sekmesi bu oy ile guncellensin (o anket
+                // Profildeki "Swaylediklerim" sekmesi bu oy ile guncellensin (o sway
                 // henuz sonuclanmamis olsa bile bir sonraki ziyarette taze veri gelsin).
                 final userId = supabase.auth.currentUser?.id;
                 if (userId != null) ref.invalidate(voteHistoryProvider(userId));
-                // KRITIK DUZELTME: pollResultsProvider (oy sayisi/yuzdesi) bu ankete
-                // ozel, autoDispose bir provider - eger bu anket baska bir sekmede
+                // KRITIK DUZELTME: pollResultsProvider (oy sayisi/yuzdesi) bu swaye
+                // ozel, autoDispose bir provider - eger bu sway baska bir sekmede
                 // (ornegin Profil > Favorilerim, IndexedStack sayesinde hep canli)
                 // zaten gorunuyorsa, oradaki onbellek gecersiz kilinmadan oy
                 // basariyla kaydedilse bile eski sayi/yuzde gosterilmeye devam eder.
@@ -240,7 +240,7 @@ class _SwipeBody extends ConsumerWidget {
               // etmesine gerek yok - toggleFavorite() once veritabaninda kaydin
               // gercekten var olup olmadigina BAKAR, sonra DELETE ya da INSERT
               // yapar ve GERCEK/guncel durumu dondurur. Bu, "zaten favoride olan
-              // bir anketi tekrar favorilemeye calisirken duplicate key hatasi"
+              // bir swayi tekrar favorilemeye calisirken duplicate key hatasi"
               // sorununu kokten cozer.
               onToggleFavorite: (pollId) async {
                 final nowFavorited = await ref.read(favoriteRepositoryProvider).toggleFavorite(pollId);
@@ -280,7 +280,7 @@ class _SwipeDeck extends StatefulWidget {
   State<_SwipeDeck> createState() => _SwipeDeckState();
 }
 
-/// Geri Al yiginindaki tek bir kayit: hangi anket ne yone (A/B ya da
+/// Geri Al yiginindaki tek bir kayit: hangi sway ne yone (A/B ya da
 /// Evet/Hayır) oylanmıştı.
 class _VoteHistoryEntry {
   const _VoteHistoryEntry({required this.poll, required this.wasRight});
@@ -318,8 +318,8 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
   /// Geri al (undo) istegi devam ederken true olur. Bu bayrak olmadan,
   /// undo'nun ag istegi beklerken kullanici mevcut (henuz geri alinmamis)
   /// karti kaydirabilir; undo tamamlandiginda `_index` zaten ilerlemis olur
-  /// ve geri getirilen anket YANLIS/beklenmeyen bir konuma yazilir - bu da
-  /// destede bir anketin kaybolmasina ya da tekrar oylanabilir gibi
+  /// ve geri getirilen sway YANLIS/beklenmeyen bir konuma yazilir - bu da
+  /// destede bir swayin kaybolmasina ya da tekrar oylanabilir gibi
   /// gorunmesine yol acabilir. Undo suresince kaydirmayi kilitleyerek bu
   /// yaris durumunu (race condition) engelliyoruz.
   bool _isUndoing = false;
@@ -381,8 +381,8 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
     // kart kaydirirsa); yerel kopya alarak yaris durumunu onluyoruz.
     final isRight = _pendingIsRight;
 
-    // P0001: oylanmis veya sonuclanmis ankette oy API'sine HIC gitme;
-    // karti sadece gec (kullanici sonuclari gorup sonraki ankete gecer).
+    // P0001: oylanmis veya sonuclanmis swayde oy API'sine HIC gitme;
+    // karti sadece gec (kullanici sonuclari gorup sonraki swaye gecer).
     if (poll.isVoted || poll.isConcluded) {
       setState(() {
         _index++;
@@ -428,7 +428,7 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
     // kilitliyoruz (bkz. _isUndoing tanimindaki not) - aksi halde kullanici
     // bu bekleme sirasinda mevcut karti kaydirabilir, `_index` ilerler ve
     // undo tamamlaninca `_polls[_index]` yanlis (senkronize olmamis) bir
-    // konuma yazilir; bu da bir anketin destede kaybolmasina ya da tutarsiz
+    // konuma yazilir; bu da bir swayin destede kaybolmasina ya da tutarsiz
     // bir oy durumuna yol acabilir.
     setState(() => _isUndoing = true);
 
@@ -479,7 +479,7 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
             backgroundColor: AppTheme.surfaceCard(context),
             surfaceTintColor: Colors.transparent,
             title: const Text('Favorilerden çıkar'),
-            content: const Text('Bu anketi favorilerinizden çıkarmak istediğinize emin misiniz?'),
+            content: const Text('Bu swayi favorilerinizden çıkarmak istediğinize emin misiniz?'),
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(context).pop(false),
@@ -618,7 +618,7 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
 
   /// Alt buton cubugu: Geri Al (beyaz/gri) / A (mercan cerceveli) /
   /// B (mavi cerceveli) / Favori (dolu nane yesili kalp). Tekli (Evet/Hayir)
-  /// anketlerde A/B yerine X/Check ikonlari kullanilir.
+  /// swaylerde A/B yerine X/Check ikonlari kullanilir.
   ///
   /// Kart zaten oylanmissa (Poll.isVoted): standart A/B oylama butonlari
   /// tamamen gizlenir, yerine animasyonlu sonuc cubuklari gelir - kullanici
@@ -631,7 +631,7 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
     final isFavorited = poll.isFavorited;
     final isAb = poll.pollType == 'ab';
 
-    // Oylanmis VEYA sonuclanmis anketlerde A/B butonlari gizlenir; tekrar
+    // Oylanmis VEYA sonuclanmis swaylerde A/B butonlari gizlenir; tekrar
     // oy / kaydirma yolu acik birakilmaz (P0001).
     if (poll.isVoted || poll.isConcluded) {
       // Kalp butonu ve "Toplam X Oy" yazisi artik sonuc cubuklarinin
@@ -821,8 +821,8 @@ class _CircleIconButton extends StatelessWidget {
   }
 }
 
-/// Anket kartı: beyaz zemin, ust kisimda yazar+zaman, altinda soru, altinda
-/// A/B icin alt alta gorseller (aralarinda VS rozeti) ya da tekli anket icin
+/// Sway kartı: beyaz zemin, ust kisimda yazar+zaman, altinda soru, altinda
+/// A/B icin alt alta gorseller (aralarinda VS rozeti) ya da tekli sway icin
 /// tam gorsel. Prototipteki "Twitter tarzi post karti" gorunumune uygun.
 /// Test/seed amacli sistem anketlerinin sahibi olan "Sway" test hesabinin
 /// kullanici adi (bkz. scripts/seed_polls.dart _swayUsername). Bu hesabin
@@ -846,7 +846,7 @@ class _PollCard extends ConsumerWidget {
   final bool isDark;
 
   /// Avatar/kullanici adina dokununca yazarin profiline gidilebilir mi?
-  /// Anonim anketlerde (yazar zaten gizli) ve test/seed amacli sistem
+  /// Anonim swaylerde (yazar zaten gizli) ve test/seed amacli sistem
   /// anketlerinde ("Sway" test hesabi) bu davranis devre disi birakilir.
   bool get _canOpenAuthorProfile =>
       !poll.isAnonymous &&
@@ -854,7 +854,7 @@ class _PollCard extends ConsumerWidget {
       poll.authorUsername!.toLowerCase() != _systemPollAuthorUsername;
 
   /// Yazarin profiline gider. Eger tiklanan yazar GIRIS YAPMIS mevcut
-  /// kullanicinin kendisiyse (kendi anketi), YENI BIR SAYFA ACILMAZ -
+  /// kullanicinin kendisiyse (kendi swayi), YENI BIR SAYFA ACILMAZ -
   /// bunun yerine dogrudan alt menudeki Profil sekmesine gecilir (geri
   /// tusu olan yanlis/beklenmedik bir ekran gorunmesin diye). Baska bir
   /// kullanicinin anketiyse eskisi gibi yeni sayfada acilir.
@@ -914,7 +914,7 @@ class _PollCard extends ConsumerWidget {
           IgnorePointer(
             child: Container(color: tintColor.withValues(alpha: tintOpacity)),
           ),
-          // Kullanici bu ankete oy verdiyse sag ustte "Swayledin" rozeti.
+          // Kullanici bu swaye oy verdiyse sag ustte "Swayledin" rozeti.
           if (poll.isVoted)
             Positioned(
               top: 16,
@@ -955,7 +955,7 @@ class _PollCard extends ConsumerWidget {
           GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: canOpenProfile ? () => _openAuthorProfile(context, ref) : null,
-            // Profile gidilebilen (anonim olmayan, gercek kullanici) anketlerde
+            // Profile gidilebilen (anonim olmayan, gercek kullanici) swaylerde
             // GERCEK profil fotografi gosterilir (UserAvatar, uygulamanin her
             // yerinde kullanilan ayni bilesen). Anonim/sistem anketlerinde
             // kimlik gizliligini bozmamak icin eski jenerik ikon kalir.
@@ -1147,7 +1147,7 @@ class _PreVoteTotalText extends ConsumerWidget {
   }
 }
 
-/// Zaten oylanmis bir anket kartinin altinda, standart A/B oylama
+/// Zaten oylanmis bir sway kartinin altinda, standart A/B oylama
 /// butonlarinin YERINE gosterilen premium sonuc gorunumu: iki yan yana
 /// animasyonlu ilerleme cubugu (A = mercan, B = mor gradyan), aralarinda
 /// TAM MERKEZDE kalp (favori) butonu ve onun hemen altinda ortalanmis

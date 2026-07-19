@@ -32,9 +32,9 @@ class Poll {
   final String? authorUsername;
   final List<PollOption> options;
 
-  /// Bu kullanicinin bu ankete daha once oy verip vermedigi. Varsayilan
+  /// Bu kullanicinin bu swaye daha once oy verip vermedigi. Varsayilan
   /// olarak false'tur; sadece swipe (Sway) akisinda, kullanici zaten
-  /// oylanmis bir ankete Kesfet/Takip gridinden dokundugunda true olarak
+  /// oylanmis bir swaye Kesfet/Takip gridinden dokundugunda true olarak
   /// isaretlenir - boylece kart, oylama butonlari yerine sonuc cubuklarini
   /// gosterir (bkz. fetchCategoryScopedSwipeFeed).
   final bool isVoted;
@@ -43,7 +43,7 @@ class Poll {
   /// "senin secimin" oldugunu vurgulamak icin kullanilir).
   final String? votedOptionId;
 
-  /// Bu kullanici bu anketi favorilerine eklemis mi? Kart olusturulurken
+  /// Bu kullanici bu swayi favorilerine eklemis mi? Kart olusturulurken
   /// (veya swipe feed cekilirken) poll_favorites tablosundan onceden
   /// okunup buraya isaretlenir - boylece kalp butonu ekrana ilk geldiginde
   /// dogru (dolu/bos) durumda gorunur, sadece yerel/gecici bir Set'e
@@ -67,7 +67,7 @@ class Poll {
     this.isFavorited = false,
   });
 
-  /// Anket sonuclanmis mi? (suresi dolmus VEYA sahibi erken kapatmis)
+  /// Sway sonuclanmis mi? (suresi dolmus VEYA sahibi erken kapatmis)
   bool get isConcluded => closedAt != null || DateTime.now().isAfter(closesAt);
 
   /// Kartta gosterilecek yazar adi: anonimse ya da bilinmiyorsa "Biri".

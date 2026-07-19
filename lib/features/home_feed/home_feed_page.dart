@@ -46,7 +46,7 @@ class HomeFeedPage extends ConsumerWidget {
             actions: [
               IconButton(
                 icon: const Icon(Icons.search, size: 22),
-                tooltip: 'Kullanıcı veya anket ara',
+                tooltip: 'Kullanıcı veya sway ara',
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const SearchPage()),
                 ),
@@ -221,7 +221,7 @@ class _CategoryGrid extends ConsumerWidget {
                       height: constraints.maxHeight,
                       child: Center(
                         child: Text(
-                          'Bu kategoride henüz anket yok.',
+                          'Bu kategoride henüz sway yok.',
                           style: TextStyle(color: AppTheme.secondaryText(context)),
                         ),
                       ),
@@ -326,7 +326,7 @@ class _GridPollCard extends StatelessWidget {
                 ),
 
                 // ── Sağ üst rozet ────────────────────────────────────────────
-                // AB anketi: karşılaştırma ikonu | Oylanmış: "Swayledin" etiketi
+                // AB swayi: karşılaştırma ikonu | Oylanmış: "Swayledin" etiketi
                 Positioned(
                   top: 10,
                   right: 10,

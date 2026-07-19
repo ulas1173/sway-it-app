@@ -9,7 +9,7 @@ import '../supabase/supabase_service.dart';
 class PollRepository {
   final SupabaseClient _client = supabase;
 
-  /// Yeni bir anket olusturur: once polls satirini ekler, sonra her secenek
+  /// Yeni bir sway olusturur: once polls satirini ekler, sonra her secenek
   /// icin gorseli 'poll-media' bucket'ina yukleyip poll_options satirini ekler.
   ///
   /// [optionImages]: key = option_key ('A'/'B' ya da 'YES'), value = secilen gorsel.
@@ -24,7 +24,7 @@ class PollRepository {
   }) async {
     final userId = _client.auth.currentUser?.id;
     if (userId == null) {
-      throw StateError('Anket olusturmak icin giris yapilmis olmali');
+      throw StateError('Sway olusturmak icin giris yapilmis olmali');
     }
 
     final pollRow = await _client
@@ -45,12 +45,12 @@ class PollRepository {
     // buyuk vb.) herhangi bir adim basarisiz olursa, az once eklenen polls
     // satiri "hayalet" (secenek(ler)i eksik) sekilde veritabaninda kalirdi -
     // bu da feed sorgularinda (get_swipe_feed, homeFeedProvider) seceneksiz/
-    // yarim bir anketin gorunmesine yol acabilirdi. Simdi herhangi bir adim
+    // yarim bir swayin gorunmesine yol acabilirdi. Simdi herhangi bir adim
     // basarisiz olursa, olusturulan polls satirini geri siliyoruz (best-effort
     // rollback) ve orijinal hatayi tekrar firlatiyoruz.
     try {
       if (pollType == 'single') {
-        // Tekli ankette tek gorsel var, ama votes.option_id bir poll_option
+        // Tekli swayde tek gorsel var, ama votes.option_id bir poll_option
         // satirina referans vermek zorunda. Bu yuzden hem YES hem NO satirini
         // AYNI gorselle olusturuyoruz - kullaniciya gorsel bir kez sorulur,
         // ama "evet" ya da "hayir" oyunun referans verecegi bir satir her
@@ -134,7 +134,7 @@ class PollRepository {
   /// sunucusuna dogrudan [Image.network] istegi atmaz.
   ///
   /// [userId]    : Mevcut kullanici ID'si (author_id).
-  /// [pollId]    : Olusturulan anketin ID'si.
+  /// [pollId]    : Olusturulan swayin ID'si.
   /// [optionKey] : Secenek anahtari ('A', 'B', 'YES' vb.).
   /// [sourceUrl] : Indirilecek harici gorsel URL'i.
   ///

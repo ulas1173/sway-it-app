@@ -61,8 +61,8 @@ List<Poll> _parsePollsWithOptions(
 }
 
 /// Anasayfa kesif grid'i icin: verilen kategoriye (null ise "Tumu") ait
-/// anketleri en yeniden eskiye siralar. Engellenen/engelleyen kullanicilarin
-/// anketleri client-side filtreyle haric tutulur.
+/// swayleri en yeniden eskiye siralar. Engellenen/engelleyen kullanicilarin
+/// swayleri client-side filtreyle haric tutulur.
 final homeFeedProvider = FutureProvider.family<List<Poll>, String?>((ref, categoryId) async {
   // Blok listesini once cek: hem engelledigimiz hem de bizi engelleyenler
   final blockedIds = await _fetchAllBlockedIds();
@@ -98,8 +98,8 @@ final homeFeedProvider = FutureProvider.family<List<Poll>, String?>((ref, catego
 });
 
 /// "Takip Ettiklerim" sekmesi: sadece takip edilen kullanicilarin actigi
-/// anketleri gosterir. Takip edilen kimse yoksa bos liste doner.
-/// Zaten oylanan anketler ve engellenen kullanicilarin anketleri filtrelenir.
+/// swayleri gosterir. Takip edilen kimse yoksa bos liste doner.
+/// Zaten oylanan swayler ve engellenen kullanicilarin swayleri filtrelenir.
 final followingFeedProvider = FutureProvider.autoDispose<List<Poll>>((ref) async {
   final userId = supabase.auth.currentUser?.id;
   if (userId == null) return [];

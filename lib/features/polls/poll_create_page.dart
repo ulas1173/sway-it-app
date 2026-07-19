@@ -9,6 +9,8 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../core/categories/category_providers.dart';
 import '../../core/polls/poll_providers.dart';
+import '../../core/profile/profile_providers.dart';
+import '../../core/supabase/supabase_service.dart';
 import '../../core/theme/app_theme.dart';
 
 class PollCreatePage extends ConsumerStatefulWidget {
@@ -112,9 +114,14 @@ class _PollCreatePageState extends ConsumerState<PollCreatePage> {
             optionLabels: optionLabels,
           );
 
+      final userId = supabase.auth.currentUser?.id;
+      if (userId != null) {
+        ref.invalidate(createdPollsProvider(userId));
+      }
+
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
-      if (mounted) setState(() => _errorMessage = 'Anket oluşturulamadı: $e');
+      if (mounted) setState(() => _errorMessage = 'Sway oluşturulamadı: $e');
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -125,13 +132,13 @@ class _PollCreatePageState extends ConsumerState<PollCreatePage> {
     final categoriesAsync = ref.watch(categoriesProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Anket Oluştur')),
+      appBar: AppBar(title: const Text('Sway Oluştur')),
       body: Form(
         key: _formKey,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
           children: [
-            _SectionLabel('Anket Tipi'),
+            _SectionLabel('Sway Tipi'),
             const SizedBox(height: 10),
             _PollTypeSegmentedControl(
               value: _pollType,

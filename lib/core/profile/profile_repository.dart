@@ -132,7 +132,7 @@ class ProfileRepository {
     }).toList();
   }
 
-  /// "Açılan Oylamalar" sekmesi: kullanicinin olusturdugu anketler.
+  /// "Açılan Oylamalar" sekmesi: kullanicinin olusturdugu swayler.
   Future<List<Poll>> getCreatedPolls(String userId) async {
     final rows = await supabase
         .from('polls')
@@ -144,8 +144,8 @@ class ProfileRepository {
     return polls.map((p) => p.copyWithFavorited(myFavorites.contains(p.id))).toList();
   }
 
-  /// "Favoriler" sekmesi: kullanicinin favorilerine ekledigi anketler.
-  /// Bu anketlerden bazilarina kullanici ZATEN oy vermis olabilir (favorileme
+  /// "Favoriler" sekmesi: kullanicinin favorilerine ekledigi swayler.
+  /// Bu swaylerden bazilarina kullanici ZATEN oy vermis olabilir (favorileme
   /// ve oylama birbirinden bagimsiz eylemlerdir) - bu yuzden donen Poll
   /// nesnelerine kullanicinin oyu (varsa) isVoted/votedOptionId olarak
   /// isleniyor. Boylece PollPreviewCard/PollResultBars, "Swaylediklerim"
@@ -165,6 +165,10 @@ class ProfileRepository {
     final pollRows =
         await supabase.from('polls').select('*, poll_options(*)').inFilter('id', pollIds);
     final polls = _parsePollsWithOptions(pollRows as List);
+    
+    // Veritabanindan gelen swayleri, poll_favorites tablosundaki siralama (pollIds)
+    // ile ayni siraya (son favorilenen en uste) diziyoruz. IN sorgusu sirayi bozdugu icin.
+    polls.sort((a, b) => pollIds.indexOf(a.id).compareTo(pollIds.indexOf(b.id)));
 
     final myVotes = await _fetchMyVotes(userId, pollIds);
     return polls.map((p) {
@@ -176,8 +180,8 @@ class ProfileRepository {
     }).toList();
   }
 
-  /// Belirtilen kullanicinin, verilen anket id'lerine daha once verdigi
-  /// oylari (poll_id -> option_id) doner. Oy vermedigi anketler haritada
+  /// Belirtilen kullanicinin, verilen sway id'lerine daha once verdigi
+  /// oylari (poll_id -> option_id) doner. Oy vermedigi swayler haritada
   /// hic yer almaz.
   Future<Map<String, String>> _fetchMyVotes(String userId, List<String> pollIds) async {
     if (pollIds.isEmpty) return {};
@@ -192,7 +196,7 @@ class ProfileRepository {
     };
   }
 
-  /// "Swaylediklerim" sekmesi: kullanicinin SONUCLANMIS anketlere verdigi
+  /// "Swaylediklerim" sekmesi: kullanicinin SONUCLANMIS swaylere verdigi
   /// oylar. Aktif/devam eden anketlerdeki oylar kasitli olarak gosterilmez.
   Future<List<VoteHistoryEntry>> getVoteHistory(String userId) async {
     final voteRows = await supabase
@@ -215,7 +219,7 @@ class ProfileRepository {
     final entries = <VoteHistoryEntry>[];
     for (final row in rows) {
       final poll = pollsById[row['poll_id']];
-      if (poll == null) continue; // aktif anketler dahil edildi
+      if (poll == null) continue; // aktif swayler dahil edildi
 
       PollOption? chosenOption;
       for (final o in poll.options) {
@@ -242,7 +246,7 @@ class ProfileRepository {
     return (rows as List).map((r) => r['poll_id'] as String).toSet();
   }
 
-  /// Bir anketin secenek bazli oy sayisi/yuzdesi (get_poll_results RPC'si).
+  /// Bir swayin secenek bazli oy sayisi/yuzdesi (get_poll_results RPC'si).
   Future<Map<String, Map<String, dynamic>>> getPollResults(String pollId) async {
     final rows = await supabase.rpc('get_poll_results', params: {'p_poll_id': pollId});
     return {

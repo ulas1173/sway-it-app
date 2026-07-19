@@ -23,7 +23,7 @@ const profileTabIndex = 3;
 
 /// Uygulamanin ana iskeleti: Kesfet / Sway / Takip / Profil, hepsi ayni
 /// seviyede birer sekme (IndexedStack) - "Takip" ayri bir sayfa gibi degil,
-/// digerleriyle birebir ayni sekilde aninda gecis yapiyor. Ortada anket
+/// digerleriyle birebir ayni sekilde aninda gecis yapiyor. Ortada sway
 /// olusturmak icin daima gorunen "+" (centerDocked FAB).
 class HomePage extends ConsumerWidget {
   const HomePage({super.key});

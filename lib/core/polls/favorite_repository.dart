@@ -9,10 +9,10 @@ import '../supabase/supabase_service.dart';
 const _uniqueViolationErrorCode = '23505';
 
 class FavoriteRepository {
-  /// Bu kullanicinin favorilerine ekledigi TUM anket id'lerini dondurur.
-  /// Kart olusturulurken (swipe/kesif feed'lerinde) her anketin
+  /// Bu kullanicinin favorilerine ekledigi TUM sway id'lerini dondurur.
+  /// Kart olusturulurken (swipe/kesif feed'lerinde) her swayin
   /// isFavorited alanini DOGRU baslatmak icin kullanilir - boylece kalp
-  /// butonu ekrana ilk geldiginde zaten dolu gorunmesi gereken anketlerde
+  /// butonu ekrana ilk geldiginde zaten dolu gorunmesi gereken swaylerde
   /// bos gorunmez.
   Future<Set<String>> fetchMyFavoritedPollIds() async {
     final userId = supabase.auth.currentUser?.id;
@@ -21,7 +21,7 @@ class FavoriteRepository {
     return (rows as List).map((r) => r['poll_id'] as String).toSet();
   }
 
-  /// Bu kullanicinin bu ankete daha once favori eklediyse true doner.
+  /// Bu kullanicinin bu swaye daha once favori eklediyse true doner.
   Future<bool> isFavorited(String pollId) async {
     final userId = supabase.auth.currentUser?.id;
     if (userId == null) return false;
@@ -39,7 +39,7 @@ class FavoriteRepository {
     try {
       await supabase.from('poll_favorites').insert({'user_id': userId, 'poll_id': pollId});
     } on PostgrestException catch (e) {
-      // KRITIK DUZELTME: kullanici zaten favoriye almis bir ankete tekrar
+      // KRITIK DUZELTME: kullanici zaten favoriye almis bir swaye tekrar
       // dokunursa (ornegin UI onceden yanlis "bos" gosterdiyse, ya da ayni
       // istek iki kez tetiklendiyse) INSERT, poll_favorites_pkey (user_id,
       // poll_id) unique kisitiyla catisir. Bu durum bir hata degil, "zaten
@@ -57,7 +57,7 @@ class FavoriteRepository {
   /// Favori durumunu GUVENLI sekilde tersine cevirir: once veritabaninda bu
   /// kayit gercekten var mi diye BAKAR, sonucuna gore DELETE ya da INSERT
   /// yapar - yerel/varsayilan bir UI durumuna guvenip kor kor INSERT
-  /// denemez. Bu sayede "zaten favoride olan bir anketi tekrar
+  /// denemez. Bu sayede "zaten favoride olan bir swayi tekrar
   /// favorilemeye calisma" senaryosunda duplicate key hatasi ASLA olusmaz.
   /// Doner deger: islem sonrasi GUNCEL favori durumu (true = artik favoride).
   Future<bool> toggleFavorite(String pollId) async {

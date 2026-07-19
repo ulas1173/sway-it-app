@@ -33,8 +33,8 @@ void _openProfile(BuildContext context, WidgetRef ref, Profile profile) {
   );
 }
 
-/// Kesfet sayfasindaki arama: hem kullanicilari hem de anketleri tarar,
-/// sonuclar birbirine karismasin diye Kullanicilar / Anketler sekmeleriyle
+/// Kesfet sayfasindaki arama: hem kullanicilari hem de swayleri tarar,
+/// sonuclar birbirine karismasin diye Kullanicilar / Sway'ler sekmeleriyle
 /// ayristirilir (mevcut Profil sayfasindaki sekme deseniyle uyumlu).
 /// Arama gercek zamanli calisir ama debounce ile - her tus vurusunda degil,
 /// kullanici yazmayi biraktiktan bir sure sonra sorgu gonderilir.
@@ -143,7 +143,7 @@ class _SearchField extends StatelessWidget {
         decoration: InputDecoration(
           isDense: true,
           border: InputBorder.none,
-          hintText: 'Kullanıcı veya anket ara...',
+          hintText: 'Kullanıcı veya sway ara...',
           hintStyle: GoogleFonts.inter(fontSize: 15, color: AppTheme.secondaryText(context)),
           prefixIcon: Icon(Icons.search, size: 20, color: AppTheme.secondaryText(context)),
           suffixIcon: controller.text.isNotEmpty
@@ -176,7 +176,7 @@ class _RecentSearchesView extends ConsumerWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 32),
               child: Text(
-                'Kullanıcı adı veya anket sorusu yazarak aramaya başla.',
+                'Kullanıcı adı veya sway sorusu yazarak aramaya başla.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: AppTheme.secondaryText(context)),
               ),
@@ -230,7 +230,7 @@ class _RecentSearchesView extends ConsumerWidget {
   }
 }
 
-/// Sorgu doluyken gosterilen Kullanicilar / Anketler sekmeli sonuc govdesi.
+/// Sorgu doluyken gosterilen Kullanicilar / Sway'ler sekmeli sonuc govdesi.
 class _SearchResultsView extends StatelessWidget {
   const _SearchResultsView();
 
@@ -241,7 +241,7 @@ class _SearchResultsView extends StatelessWidget {
         const TabBar(
           tabs: [
             Tab(text: 'Kullanıcılar'),
-            Tab(text: 'Anketler'),
+            Tab(text: 'Sway\'ler'),
           ],
         ),
         const Expanded(
@@ -299,7 +299,7 @@ class _PollResultsTab extends ConsumerWidget {
       data: (polls) {
         if (polls.isEmpty) {
           return Center(
-            child: Text('Eşleşen anket yok.', style: TextStyle(color: AppTheme.secondaryText(context))),
+            child: Text('Eşleşen sway yok.', style: TextStyle(color: AppTheme.secondaryText(context))),
           );
         }
         // Ayni kare grid gorunumunu (PollGrid) kullaniyoruz - Kesfet

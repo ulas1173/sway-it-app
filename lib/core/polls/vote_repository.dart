@@ -8,15 +8,15 @@ import '../supabase/supabase_service.dart';
 const _uniqueViolationErrorCode = '23505';
 
 class VoteRepository {
-  /// Bir ankete oy verir. Ayni kullanicinin ayni ankete birden fazla oy
+  /// Bir swaye oy verir. Ayni kullanicinin ayni swaye birden fazla oy
   /// vermesi HEM istemci HEM veritabani tarafinda engellenir:
   /// - Veritabani: votes.uq_vote_per_poll unique kisiti (poll_id, voter_id)
-  ///   son savunma hattidir; iki eszamanli istek (ornegin ayni ankete iki
+  ///   son savunma hattidir; iki eszamanli istek (ornegin ayni swaye iki
   ///   farkli cihazdan/istekten ayni anda oy verilmesi) olsa bile ikinci
   ///   satirin eklenmesine izin vermez.
   /// - Istemci: upsert + ignoreDuplicates ile normal akiste bu kisitla
   ///   catismak hata FIRLATMAZ, sessizce yok sayilir (boylece feed'de
-  ///   yanlislikla tekrar gosterilen bir anket icin UI akisi bozulmaz).
+  ///   yanlislikla tekrar gosterilen bir sway icin UI akisi bozulmaz).
   /// - Ek guvenlik agi: yukaridaki upsert her nedense (ag katmani, ileride
   ///   supabase-flutter davranis degisikligi vb.) ignoreDuplicates'i
   ///   atlayip unique_violation hatasi FIRLATIRSA, bunu da burada yakalayip
@@ -44,7 +44,7 @@ class VoteRepository {
     }
   }
 
-  /// Kullanicinin bu ankete verdigi oyu geri alir ("undo"). 0010 migration'i
+  /// Kullanicinin bu swaye verdigi oyu geri alir ("undo"). 0010 migration'i
   /// ile eklenen DELETE RLS politikasi sayesinde bu islem calisir; ilgili
   /// trigger de verilen +1 SwayCoin odulunu otomatik olarak geri alir.
   Future<void> undoVote({required String pollId}) async {
@@ -54,7 +54,7 @@ class VoteRepository {
     await supabase.from('votes').delete().eq('poll_id', pollId).eq('voter_id', userId);
   }
 
-  /// Kullanicinin bu ankete daha once verdigi oyun option_id'sini dondurur,
+  /// Kullanicinin bu swaye daha once verdigi oyun option_id'sini dondurur,
   /// hic oy vermediyse null doner.
   Future<String?> getMyVote(String pollId) async {
     final userId = supabase.auth.currentUser?.id;

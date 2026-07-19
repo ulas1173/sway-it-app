@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/polls/home_feed_provider.dart';
 import '../home_feed/home_feed_page.dart';
 
-/// Sadece takip edilen kullanicilarin actigi anketleri gosteren ekran.
+/// Sadece takip edilen kullanicilarin actigi swayleri gosteren ekran.
 /// Alt gezinme cubugunda "+" butonunun yanindaki ikonla acilir.
 class FollowingFeedPage extends ConsumerWidget {
   const FollowingFeedPage({super.key});
