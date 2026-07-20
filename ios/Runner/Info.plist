@@ -66,5 +66,11 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Sway oluştururken fotoğraf çekebilmek için kameranıza erişim gerekiyor.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Sway oluştururken galerinizden fotoğraf seçebilmek için erişim gerekiyor.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Kırpılan fotoğrafları kaydedebilmek için galerinize erişim gerekiyor.</string>
 </dict>
 </plist>
