@@ -79,28 +79,40 @@ class FollowRepository {
   /// cok fazla takipcisi olan kullanicilarda da tum liste tek seferde
   /// cekilmez, kaydirma ilerledikce yeni sayfalar istenir.
   Future<List<Profile>> getFollowers(String userId,
-      {int offset = 0, int limit = followListPageSize}) async {
-    final rows = await supabase
+      {int offset = 0, int limit = followListPageSize, String? searchQuery}) async {
+    var query = supabase
         .from('follows')
-        .select('follower_id')
-        .eq('followed_id', userId)
+        .select('follower_id, profiles!follows_follower_id_fkey!inner(id, username, avatar_url)')
+        .eq('followed_id', userId);
+
+    if (searchQuery != null && searchQuery.isNotEmpty) {
+      query = query.ilike('profiles.username', '%$searchQuery%');
+    }
+
+    final rows = await query
         .order('created_at', ascending: false)
         .range(offset, offset + limit - 1);
-    final ids = (rows as List).map((r) => r['follower_id'] as String).toList();
-    return _fetchProfilesInOrder(ids);
+
+    return (rows as List).map((r) => Profile.fromJson(r['profiles'] as Map<String, dynamic>)).toList();
   }
 
   /// getFollowers ile ayni sayfalama mantigi, bu sefer takip edilenler icin.
   Future<List<Profile>> getFollowing(String userId,
-      {int offset = 0, int limit = followListPageSize}) async {
-    final rows = await supabase
+      {int offset = 0, int limit = followListPageSize, String? searchQuery}) async {
+    var query = supabase
         .from('follows')
-        .select('followed_id')
-        .eq('follower_id', userId)
+        .select('followed_id, profiles!follows_followed_id_fkey!inner(id, username, avatar_url)')
+        .eq('follower_id', userId);
+
+    if (searchQuery != null && searchQuery.isNotEmpty) {
+      query = query.ilike('profiles.username', '%$searchQuery%');
+    }
+
+    final rows = await query
         .order('created_at', ascending: false)
         .range(offset, offset + limit - 1);
-    final ids = (rows as List).map((r) => r['followed_id'] as String).toList();
-    return _fetchProfilesInOrder(ids);
+
+    return (rows as List).map((r) => Profile.fromJson(r['profiles'] as Map<String, dynamic>)).toList();
   }
 }
 

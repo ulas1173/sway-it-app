@@ -40,7 +40,46 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
   }
 
   Future<void> _handlePickAvatar() async {
-    final file = await _picker.pickImage(source: ImageSource.gallery, imageQuality: 90);
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      backgroundColor: AppTheme.surfaceCard(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 24.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Fotoğraf Ekle',
+                style: GoogleFonts.outfit(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.primaryText(context),
+                ),
+              ),
+              const SizedBox(height: 24),
+              ListTile(
+                leading: const Icon(Icons.photo_library, color: AppTheme.primaryBrand),
+                title: Text('Galeriden Seç', style: GoogleFonts.outfit(color: AppTheme.primaryText(context))),
+                onTap: () => Navigator.pop(context, ImageSource.gallery),
+              ),
+              ListTile(
+                leading: const Icon(Icons.camera_alt, color: AppTheme.primaryBrand),
+                title: Text('Kamera ile Çek', style: GoogleFonts.outfit(color: AppTheme.primaryText(context))),
+                onTap: () => Navigator.pop(context, ImageSource.camera),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (source == null) return;
+
+    final file = await _picker.pickImage(source: source, imageQuality: 90);
     if (file == null || !mounted) return;
 
     final croppedFile = await ImageCropper().cropImage(

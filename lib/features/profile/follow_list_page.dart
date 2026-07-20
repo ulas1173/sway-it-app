@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/profile/follow_repository.dart';
 import '../../core/supabase/supabase_service.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_widgets.dart';
 import '../../models/profile.dart';
 import '../home/home_page.dart';
@@ -27,6 +31,10 @@ class FollowListPage extends ConsumerStatefulWidget {
 
 class _FollowListPageState extends ConsumerState<FollowListPage> {
   final _scrollController = ScrollController();
+  final _searchController = TextEditingController();
+  Timer? _debounce;
+  String _searchQuery = '';
+  
   final List<Profile> _profiles = [];
   bool _isLoadingMore = false;
   bool _hasMore = true;
@@ -43,6 +51,8 @@ class _FollowListPageState extends ConsumerState<FollowListPage> {
   void dispose() {
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
+    _searchController.dispose();
+    _debounce?.cancel();
     super.dispose();
   }
 
@@ -56,7 +66,29 @@ class _FollowListPageState extends ConsumerState<FollowListPage> {
     }
   }
 
+  void _onSearchChanged(String value) {
+    if (_debounce?.isActive ?? false) _debounce!.cancel();
+    _debounce = Timer(const Duration(milliseconds: 400), () {
+      if (!mounted) return;
+      setState(() {
+        _searchQuery = value.trim();
+        _profiles.clear();
+        _hasMore = true;
+        _error = null;
+      });
+      _loadMore();
+    });
+    // Trigger build immediately to show clear button
+    setState(() {});
+  }
+
+  void _clearSearch() {
+    _searchController.clear();
+    _onSearchChanged('');
+  }
+
   Future<void> _loadMore() async {
+    if (_isLoadingMore) return;
     setState(() {
       _isLoadingMore = true;
       _error = null;
@@ -65,8 +97,8 @@ class _FollowListPageState extends ConsumerState<FollowListPage> {
     try {
       final repo = ref.read(followRepositoryProvider);
       final page = widget.mode == FollowListMode.followers
-          ? await repo.getFollowers(widget.userId, offset: _profiles.length)
-          : await repo.getFollowing(widget.userId, offset: _profiles.length);
+          ? await repo.getFollowers(widget.userId, offset: _profiles.length, searchQuery: _searchQuery)
+          : await repo.getFollowing(widget.userId, offset: _profiles.length, searchQuery: _searchQuery);
 
       if (!mounted) return;
       setState(() {
@@ -86,7 +118,45 @@ class _FollowListPageState extends ConsumerState<FollowListPage> {
 
     return Scaffold(
       appBar: AppBar(title: Text(title)),
-      body: _buildBody(),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+            child: _buildSearchField(),
+          ),
+          Expanded(child: _buildBody()),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSearchField() {
+    return Container(
+      height: 42,
+      decoration: BoxDecoration(
+        color: AppTheme.pillBackground(context),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: TextField(
+        controller: _searchController,
+        onChanged: _onSearchChanged,
+        textInputAction: TextInputAction.search,
+        style: GoogleFonts.inter(fontSize: 15, color: AppTheme.primaryText(context)),
+        decoration: InputDecoration(
+          isDense: true,
+          border: InputBorder.none,
+          hintText: 'Profil ara...',
+          hintStyle: GoogleFonts.inter(fontSize: 15, color: AppTheme.secondaryText(context)),
+          prefixIcon: Icon(Icons.search, size: 20, color: AppTheme.secondaryText(context)),
+          suffixIcon: _searchController.text.isNotEmpty
+              ? IconButton(
+                  icon: Icon(Icons.close, size: 18, color: AppTheme.secondaryText(context)),
+                  onPressed: _clearSearch,
+                )
+              : null,
+          contentPadding: const EdgeInsets.symmetric(vertical: 10),
+        ),
+      ),
     );
   }
 
@@ -98,6 +168,9 @@ class _FollowListPageState extends ConsumerState<FollowListPage> {
       return Center(child: Text('Yüklenemedi: $_error'));
     }
     if (_profiles.isEmpty) {
+      if (_searchQuery.isNotEmpty) {
+        return const Center(child: Text('Sonuç bulunamadı.', style: TextStyle(color: Colors.grey)));
+      }
       final emptyText = widget.mode == FollowListMode.followers
           ? 'Henüz takipçisi yok.'
           : 'Henüz kimseyi takip etmiyor.';
