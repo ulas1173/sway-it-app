@@ -27,6 +27,16 @@ class FollowListPage extends ConsumerStatefulWidget {
 
   @override
   ConsumerState<FollowListPage> createState() => _FollowListPageState();
+
+  static void show(BuildContext context, {required String userId, required FollowListMode mode}) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      useSafeArea: true,
+      builder: (_) => FollowListPage(userId: userId, mode: mode),
+    );
+  }
 }
 
 class _FollowListPageState extends ConsumerState<FollowListPage> {
@@ -116,17 +126,54 @@ class _FollowListPageState extends ConsumerState<FollowListPage> {
   Widget build(BuildContext context) {
     final title = widget.mode == FollowListMode.followers ? 'Takipçiler' : 'Takip Edilenler';
 
-    return Scaffold(
-      appBar: AppBar(title: Text(title)),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-            child: _buildSearchField(),
+    return DraggableScrollableSheet(
+      initialChildSize: 0.9,
+      maxChildSize: 0.9,
+      minChildSize: 0.5,
+      builder: (context, scrollController) {
+        return Container(
+          decoration: BoxDecoration(
+            color: AppTheme.surfaceCard(context),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
           ),
-          Expanded(child: _buildBody()),
-        ],
-      ),
+          child: Column(
+            children: [
+              // Çekme çubuğu (Drag handle)
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.symmetric(vertical: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.withValues(alpha: 0.3),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              // Başlık
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12.0),
+                child: Text(
+                  title,
+                  style: GoogleFonts.outfit(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.primaryText(context),
+                  ),
+                ),
+              ),
+              // Arama çubuğu
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                child: _buildSearchField(),
+              ),
+              Divider(height: 1, color: AppTheme.hairline(context)),
+              // Liste
+              Expanded(child: _buildBody(scrollController)),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -147,7 +194,7 @@ class _FollowListPageState extends ConsumerState<FollowListPage> {
           border: InputBorder.none,
           hintText: 'Profil ara...',
           hintStyle: GoogleFonts.inter(fontSize: 15, color: AppTheme.secondaryText(context)),
-          prefixIcon: Icon(Icons.search, size: 20, color: AppTheme.secondaryText(context)),
+          prefixIcon: Icon(Icons.search, size: 20, color: AppTheme.primaryText(context).withValues(alpha: 0.5)),
           suffixIcon: _searchController.text.isNotEmpty
               ? IconButton(
                   icon: Icon(Icons.close, size: 18, color: AppTheme.secondaryText(context)),
@@ -160,7 +207,7 @@ class _FollowListPageState extends ConsumerState<FollowListPage> {
     );
   }
 
-  Widget _buildBody() {
+  Widget _buildBody(ScrollController scrollController) {
     if (_profiles.isEmpty && _isLoadingMore) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -177,32 +224,42 @@ class _FollowListPageState extends ConsumerState<FollowListPage> {
       return Center(child: Text(emptyText, style: const TextStyle(color: Colors.grey)));
     }
 
-    return ListView.builder(
-      controller: _scrollController,
-      itemCount: _profiles.length + (_hasMore ? 1 : 0),
-      itemBuilder: (context, index) {
-        if (index >= _profiles.length) {
-          return const Padding(
-            padding: EdgeInsets.symmetric(vertical: 20),
-            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-          );
+    return NotificationListener<ScrollNotification>(
+      onNotification: (ScrollNotification scrollInfo) {
+        if (!_hasMore || _isLoadingMore) return false;
+        if (scrollInfo.metrics.pixels >= scrollInfo.metrics.maxScrollExtent - 300) {
+          _loadMore();
         }
-        final profile = _profiles[index];
-        return ProfileListTile(
-          profile: profile,
-          // Listedeki kendi profilimize dokunulursa yeni bir sayfa ACMADAN
-          // dogrudan alt menudeki Profil sekmesine geciyoruz.
-          onTap: () {
-            if (profile.id == supabase.auth.currentUser?.id) {
-              ref.read(homeTabIndexProvider.notifier).state = profileTabIndex;
-              return;
-            }
-            Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => ProfilePage(userId: profile.id)),
-            );
-          },
-        );
+        return false;
       },
+      child: ListView.builder(
+        controller: scrollController,
+        itemCount: _profiles.length + (_hasMore ? 1 : 0),
+        itemBuilder: (context, index) {
+          if (index >= _profiles.length) {
+            return const Padding(
+              padding: EdgeInsets.symmetric(vertical: 20),
+              child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+            );
+          }
+          final profile = _profiles[index];
+          return ProfileListTile(
+            profile: profile,
+            // Listedeki kendi profilimize dokunulursa yeni bir sayfa ACMADAN
+            // dogrudan alt menudeki Profil sekmesine geciyoruz.
+            onTap: () {
+              Navigator.of(context).pop(); // Close the bottom sheet first
+              if (profile.id == supabase.auth.currentUser?.id) {
+                ref.read(homeTabIndexProvider.notifier).state = profileTabIndex;
+                return;
+              }
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => ProfilePage(userId: profile.id)),
+              );
+            },
+          );
+        },
+      ),
     );
   }
 }

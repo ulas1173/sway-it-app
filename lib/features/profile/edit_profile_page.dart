@@ -255,15 +255,29 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
             const SizedBox(height: 20),
             SizedBox(
               width: double.infinity,
+              height: 52,
               child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppTheme.primaryBrand,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  side: BorderSide.none,
+                ),
                 onPressed: _isSavingUsername ? null : _handleSaveUsername,
                 child: _isSavingUsername
                     ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        height: 24,
+                        width: 24,
+                        child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
                       )
-                    : const Text('Kaydet'),
+                    : Text(
+                        'Kaydet',
+                        style: GoogleFonts.inter(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                        ),
+                      ),
               ),
             ),
           ],

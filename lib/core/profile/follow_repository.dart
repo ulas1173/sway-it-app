@@ -62,18 +62,6 @@ class FollowRepository {
     return (rows as List).map((r) => r['followed_id'] as String).toList();
   }
 
-  /// Profilleri, verilen id sirasina (en son takip edilenden en eskiye) sadik
-  /// kalarak ceker - takipci/takip edilen listelerinde tutarli bir sira icin.
-  Future<List<Profile>> _fetchProfilesInOrder(List<String> ids) async {
-    if (ids.isEmpty) return [];
-    final rows =
-        await supabase.from('profiles').select('id, username, avatar_url').inFilter('id', ids);
-    final byId = {
-      for (final r in (rows as List).cast<Map<String, dynamic>>())
-        r['id'] as String: Profile.fromJson(r),
-    };
-    return ids.map((id) => byId[id]).whereType<Profile>().toList();
-  }
 
   /// Bir kullanicinin takipcilerini SAYFALI (lazy loading) sekilde dondurur -
   /// cok fazla takipcisi olan kullanicilarda da tum liste tek seferde

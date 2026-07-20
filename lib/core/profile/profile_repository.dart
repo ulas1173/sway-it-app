@@ -47,7 +47,7 @@ class ProfileRepository {
   Future<Profile> getProfile(String userId) async {
     final row = await supabase
         .from('profiles')
-        .select('id, username, avatar_url')
+        .select('id, username, avatar_url, hide_favorites')
         .eq('id', userId)
         .single();
     return Profile.fromJson(row);
@@ -66,6 +66,12 @@ class ProfileRepository {
       }
       rethrow;
     }
+  }
+
+  /// Kullanicinin favorilerini (Sway'lerini) diger kullanicilardan gizleyip
+  /// gizlemeyecegini gunceller.
+  Future<void> updateHideFavorites(String userId, bool hide) async {
+    await supabase.from('profiles').update({'hide_favorites': hide}).eq('id', userId);
   }
 
   /// Secilen gorseli 'avatars' bucket'ina yukler, kullanicinin eski

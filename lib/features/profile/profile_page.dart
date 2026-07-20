@@ -73,6 +73,8 @@ class ProfilePage extends ConsumerWidget {
                             builder: (_) => const CategoryPreferencesPage(),
                           ),
                         );
+                      case _OwnProfileAction.hideFavorites:
+                        _showHideFavoritesSheet(context, ref, targetUserId);
                       case _OwnProfileAction.blocked:
                         Navigator.of(context).push(
                           MaterialPageRoute(builder: (_) => const BlockedUsersPage()),
@@ -100,6 +102,17 @@ class ProfilePage extends ConsumerWidget {
                           Icon(Icons.block, size: 18, color: AppTheme.primaryText(context)),
                           const SizedBox(width: 12),
                           Text('Engellenenler',
+                              style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w500, color: AppTheme.primaryText(context))),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: _OwnProfileAction.hideFavorites,
+                      child: Row(
+                        children: [
+                          Icon(Icons.visibility_off, size: 18, color: AppTheme.primaryText(context)),
+                          const SizedBox(width: 12),
+                          Text('Favorileri Gizle',
                               style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w500, color: AppTheme.primaryText(context))),
                         ],
                       ),
@@ -182,8 +195,92 @@ class ProfilePage extends ConsumerWidget {
 // ---------------------------------------------------------------------------
 // Menü enum'lari
 // ---------------------------------------------------------------------------
-enum _OwnProfileAction { interests, blocked, signOut }
+enum _OwnProfileAction { interests, hideFavorites, blocked, signOut }
 enum _OtherProfileAction { block }
+
+// ---------------------------------------------------------------------------
+// Favorileri Gizle Onay Sheet'i
+// ---------------------------------------------------------------------------
+Future<void> _showHideFavoritesSheet(BuildContext context, WidgetRef ref, String userId) async {
+  final currentProfile = ref.read(profileProvider(userId)).valueOrNull;
+  if (currentProfile == null) return;
+  
+  bool isHidden = currentProfile.hideFavorites;
+
+  await showModalBottomSheet(
+    context: context,
+    backgroundColor: AppTheme.surfaceCard(context),
+    useSafeArea: true,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+    builder: (ctx) {
+      return StatefulBuilder(
+        builder: (context, setState) {
+          final primaryText = AppTheme.primaryText(context);
+          final secondaryText = AppTheme.secondaryText(context);
+          
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 24),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.withValues(alpha: 0.3),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                Text(
+                  'Gizlilik',
+                  style: GoogleFonts.outfit(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600,
+                    color: primaryText,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                SwitchListTile(
+                  title: Text(
+                    'Favorilerimi Gizle',
+                    style: GoogleFonts.inter(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      color: primaryText,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'Diğer kullanıcılar favori sway\'lerini göremez.',
+                    style: GoogleFonts.inter(fontSize: 12, color: secondaryText),
+                  ),
+                  value: isHidden,
+                  activeTrackColor: AppTheme.primaryBrand,
+                  activeThumbColor: Colors.white,
+                  contentPadding: EdgeInsets.zero,
+                  onChanged: (value) async {
+                    setState(() => isHidden = value);
+                    try {
+                      await ref.read(profileRepositoryProvider).updateHideFavorites(userId, value);
+                      ref.invalidate(profileProvider(userId));
+                    } catch (e) {
+                      if (context.mounted) {
+                        setState(() => isHidden = !value);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Ayar kaydedilemedi, lütfen tekrar dene.')),
+                        );
+                      }
+                    }
+                  },
+                ),
+              ],
+            ),
+          );
+        },
+      );
+    },
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Engelleme onay dialog'u
@@ -482,6 +579,7 @@ class _ProfileTabs extends ConsumerWidget {
     final createdCount = ref.watch(createdPollsProvider(userId)).valueOrNull?.length;
     final votedCount = ref.watch(voteHistoryProvider(userId)).valueOrNull?.length;
     final favCount = ref.watch(favoritedPollsProvider(userId)).valueOrNull?.length;
+    final hideFavorites = ref.watch(profileProvider(userId)).valueOrNull?.hideFavorites ?? false;
 
     final tabController = DefaultTabController.of(context);
 
@@ -559,7 +657,11 @@ class _ProfileTabs extends ConsumerWidget {
             ],
           ),
         ),
-        _ProfileTabSelector(controller: tabController, isOwnProfile: isOwnProfile),
+        _ProfileTabSelector(
+          controller: tabController,
+          isOwnProfile: isOwnProfile,
+          hideFavorites: hideFavorites,
+        ),
         const SizedBox(height: 8),
         Expanded(
           child: TabBarView(
@@ -766,21 +868,13 @@ class _FollowStatsRow extends ConsumerWidget {
         _FollowStatCounter(
           label: 'Takipçi',
           value: followersAsync.valueOrNull,
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => FollowListPage(userId: userId, mode: FollowListMode.followers),
-            ),
-          ),
+          onTap: () => FollowListPage.show(context, userId: userId, mode: FollowListMode.followers),
         ),
         const SizedBox(width: 28),
         _FollowStatCounter(
           label: 'Takip Edilen',
           value: followingAsync.valueOrNull,
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => FollowListPage(userId: userId, mode: FollowListMode.following),
-            ),
-          ),
+          onTap: () => FollowListPage.show(context, userId: userId, mode: FollowListMode.following),
         ),
       ],
     );
@@ -868,10 +962,15 @@ class _StatDivider extends StatelessWidget {
 /// TabController ile senkron sekilde kayar. Eski alti cizgili TabBar'in
 /// yerine geciyor.
 class _ProfileTabSelector extends StatefulWidget {
-  const _ProfileTabSelector({required this.controller, required this.isOwnProfile});
+  const _ProfileTabSelector({
+    required this.controller,
+    required this.isOwnProfile,
+    required this.hideFavorites,
+  });
 
   final TabController controller;
   final bool isOwnProfile;
+  final bool hideFavorites;
 
   @override
   State<_ProfileTabSelector> createState() => _ProfileTabSelectorState();
@@ -967,6 +1066,10 @@ class _ProfileTabSelectorState extends State<_ProfileTabSelector> {
                           ),
                         ),
                       ),
+                      if (index == 2 && widget.hideFavorites) ...[
+                        const SizedBox(width: 4),
+                        Icon(Icons.lock_outline, size: 10, color: inactiveColor),
+                      ]
                     ],
                   ),
                 ),
@@ -981,7 +1084,6 @@ class _ProfileTabSelectorState extends State<_ProfileTabSelector> {
 
 enum _PollListMode { created, favorited }
 
-/// "Sway'lerim" ve "Favorilerim" sekmeleri icin ortak kare grid gorunumu.
 class _PollGridTab extends ConsumerWidget {
   const _PollGridTab({required this.userId, required this.mode, required this.emptyText});
 
@@ -991,6 +1093,25 @@ class _PollGridTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final isOwnProfile = userId == supabase.auth.currentUser?.id;
+    final profile = ref.watch(profileProvider(userId)).valueOrNull;
+
+    if (mode == _PollListMode.favorited && !isOwnProfile && profile?.hideFavorites == true) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.lock_outline, size: 48, color: AppTheme.secondaryText(context).withValues(alpha: 0.5)),
+            const SizedBox(height: 16),
+            Text(
+              'Bu kullanıcının favori sway\'leri gizli.',
+              style: TextStyle(color: AppTheme.secondaryText(context)),
+            ),
+          ],
+        ),
+      );
+    }
+
     final pollsAsync = mode == _PollListMode.created
         ? ref.watch(createdPollsProvider(userId))
         : ref.watch(favoritedPollsProvider(userId));
