@@ -188,12 +188,40 @@ class GlassCard extends StatelessWidget {
 /// AppBar'larda gösterilen, kullanıcının canlı SwayCoin bakiyesini gösteren
 /// küçük rozet: krem/kehribar zeminli hap, içinde beyaz daire üstünde
 /// yeşil "$" ikonu ve koyu renkli kalın bakiye yazısı.
+class SwayCoinIcon extends StatelessWidget {
+  final double size;
+  const SwayCoinIcon({super.key, this.size = 22});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: const BoxDecoration(
+        shape: BoxShape.circle,
+        color: AppTheme.amber, // UI'ı yormayan düz, tek renk amber
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        'S',
+        style: GoogleFonts.baloo2(
+          color: Colors.white,
+          fontWeight: FontWeight.w700,
+          fontSize: size * 0.65,
+          height: 1.1,
+        ),
+      ),
+    );
+  }
+}
+
 class CoinBalanceChip extends ConsumerWidget {
   const CoinBalanceChip({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final balanceAsync = ref.watch(walletBalanceProvider);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Center(
       child: FittedBox(
@@ -202,38 +230,29 @@ class CoinBalanceChip extends ConsumerWidget {
           margin: const EdgeInsets.symmetric(horizontal: 4),
           padding: const EdgeInsets.fromLTRB(4, 4, 12, 4),
           decoration: BoxDecoration(
-            color: const Color(0xFFFFF1D6),
+            color: AppTheme.pillBackground(context), // UI ile tam uyumlu sekme arkaplanı
             borderRadius: BorderRadius.circular(20),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 22,
-                height: 22,
-                decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.white),
-                alignment: Alignment.center,
-                child: Text(
-                  '\$',
-                  style: GoogleFonts.inter(
-                    color: AppTheme.emerald,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13,
-                  ),
-                ),
-              ),
+              const SwayCoinIcon(size: 24),
               const SizedBox(width: 6),
               balanceAsync.when(
                 data: (value) => Text(
                   '${value ?? 0}',
-                  style: GoogleFonts.inter(color: AppTheme.lightInk, fontWeight: FontWeight.w600, fontSize: 14),
+                  style: GoogleFonts.inter(
+                    color: AppTheme.primaryText(context), 
+                    fontWeight: FontWeight.w700, 
+                    fontSize: 14,
+                  ),
                 ),
                 loading: () => const SizedBox(
-                  width: 11,
-                  height: 11,
+                  width: 14,
+                  height: 14,
                   child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.amber),
                 ),
-                error: (_, _) => const Icon(Icons.error_outline, size: 13, color: AppTheme.lightInk),
+                error: (_, _) => Icon(Icons.error_outline, size: 14, color: AppTheme.secondaryText(context)),
               ),
             ],
           ),

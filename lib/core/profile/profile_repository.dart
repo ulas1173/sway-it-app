@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../models/poll.dart';
 import '../../models/profile.dart';
+import '../profile/block_repository.dart';
 import '../supabase/supabase_service.dart';
 
 /// Profil fotografi icin izin verilen uzantilar (avatars bucket'inin
@@ -170,7 +171,11 @@ class ProfileRepository {
 
     final pollRows =
         await supabase.from('polls').select('*, poll_options(*)').inFilter('id', pollIds);
-    final polls = _parsePollsWithOptions(pollRows as List);
+    
+    var polls = _parsePollsWithOptions(pollRows as List);
+    final authorIds = polls.map((p) => p.authorId);
+    final blockedAuthors = await BlockRepository().getBlockedAuthors(authorIds);
+    polls = polls.where((p) => !blockedAuthors.contains(p.authorId)).toList();
     
     // Veritabanindan gelen swayleri, poll_favorites tablosundaki siralama (pollIds)
     // ile ayni siraya (son favorilenen en uste) diziyoruz. IN sorgusu sirayi bozdugu icin.
@@ -218,7 +223,11 @@ class ProfileRepository {
     final pollRows =
         await supabase.from('polls').select('*, poll_options(*)').inFilter('id', pollIds);
 
-    final polls = _parsePollsWithOptions(pollRows as List);
+    var polls = _parsePollsWithOptions(pollRows as List);
+    final authorIds = polls.map((p) => p.authorId);
+    final blockedAuthors = await BlockRepository().getBlockedAuthors(authorIds);
+    polls = polls.where((p) => !blockedAuthors.contains(p.authorId)).toList();
+
     final myFavorites = await _fetchMyFavorites(userId, pollIds);
     final pollsById = {for (final p in polls) p.id: p};
 

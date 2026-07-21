@@ -1,46 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/poll.dart';
+import '../profile/block_repository.dart';
 import '../supabase/supabase_service.dart';
 import 'favorite_repository.dart';
 import 'swipe_feed_provider.dart';
 
-/// Hem engelledigimiz hem de bizi engelleyen kullanicilarin id'lerini dondurur.
-/// blocks RLS'i sadece kendi blocker_id'lerimizi gosterir; bizi engelleyenler
-/// (blocked_id = me) RLS'i bypass eden SECURITY DEFINER fonksiyonu gerektirse
-/// de, burada her iki yonu tek tek sorgulayarak daha sade bir cozum kullaniyoruz.
-/// Not: blockingMeRows sorgusu basarisiz olursa (RLS) bos liste doner - bu
-/// durumda is_blocked_either_way RPC'si profil acilisinda yedek kontrol yapar.
-Future<Set<String>> _fetchAllBlockedIds() async {
-  final me = supabase.auth.currentUser?.id;
-  if (me == null) return {};
-
-  // Bizim engelledigimiz kullanicilar (blocker_id = me) - RLS izin verir
-  final blockedByMeRows =
-      await supabase.from('blocks').select('blocked_id').eq('blocker_id', me);
-
-  // Bizi engelleyenler (blocked_id = me) - RLS kendi satirlarimizi gosterir,
-  // bu sorgu is_blocked_either_way SECURITY DEFINER'a gerek kalmadan blocks
-  // tablosunun blocker kolonunu dogrudan ceker. RLS politikasinda
-  // "using (auth.uid() = blocker_id)" tanimi var; bu da bizi engelleyenleri
-  // goremeyecegimiz anlamina gelir. Bu nedenle bizi engelleyenleri
-  // gorebilmek icin is_blocked_either_way RPC fonksiyonunu kullaniyoruz.
-  // Ancak feed filtrelemesi icin en pratik yol: blok listesi kucuktur,
-  // RPC ile her id icin ayri cagri yerine, tum blocker id'leri ceken
-  // SELECT'e guveniyoruz - Supabase RLS bu satiri gormemizi saglamasa da
-  // null-safe sekilde donecektir (bos liste).
-  final blockingMeRows =
-      await supabase.from('blocks').select('blocker_id').eq('blocked_id', me);
-
-  final ids = <String>{};
-  for (final r in (blockedByMeRows as List).cast<Map<String, dynamic>>()) {
-    ids.add(r['blocked_id'] as String);
-  }
-  for (final r in (blockingMeRows as List).cast<Map<String, dynamic>>()) {
-    ids.add(r['blocker_id'] as String);
-  }
-  return ids;
-}
 
 List<Poll> _parsePollsWithOptions(
   List rows, {
@@ -64,8 +29,6 @@ List<Poll> _parsePollsWithOptions(
 /// swayleri en yeniden eskiye siralar. Engellenen/engelleyen kullanicilarin
 /// swayleri client-side filtreyle haric tutulur.
 final homeFeedProvider = FutureProvider.family<List<Poll>, String?>((ref, categoryId) async {
-  // Blok listesini once cek: hem engelledigimiz hem de bizi engelleyenler
-  final blockedIds = await _fetchAllBlockedIds();
 
   final List rawRows;
   if (categoryId == null) {
@@ -82,6 +45,10 @@ final homeFeedProvider = FutureProvider.family<List<Poll>, String?>((ref, catego
         .order('created_at', ascending: false)
         .limit(50);
   }
+
+  // rawRows'dan tum yazar ID'lerini topla
+  final allAuthorIds = rawRows.cast<Map<String, dynamic>>().map((p) => p['author_id'] as String);
+  final blockedIds = await ref.read(blockRepositoryProvider).getBlockedAuthors(allAuthorIds);
 
   // Engellenen/engelleyen kullanicilarin anketlerini client-side haric tut
   final pollRows = rawRows
@@ -104,14 +71,11 @@ final followingFeedProvider = FutureProvider.autoDispose<List<Poll>>((ref) async
   final userId = supabase.auth.currentUser?.id;
   if (userId == null) return [];
 
-  // Blok listesi ile takip listesini paralel cek
-  final results = await Future.wait(<Future<dynamic>>[
-    supabase.from('follows').select('followed_id').eq('follower_id', userId),
-    _fetchAllBlockedIds(),
-  ]);
+  // Takip edilen listesini cek
+  final results = await supabase.from('follows').select('followed_id').eq('follower_id', userId);
 
-  final followedIds = (results[0] as List).map((r) => r['followed_id'] as String).toList();
-  final blockedIds = results[1] as Set<String>;
+  final followedIds = (results as List).map((r) => r['followed_id'] as String).toList();
+  final blockedIds = await ref.read(blockRepositoryProvider).getBlockedAuthors(followedIds);
 
   // Engellenenler/engelleyenler takip listesinden de cikar
   final filteredFollowedIds =

@@ -7,6 +7,8 @@ import '../../core/supabase/supabase_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_widgets.dart';
 import '../../models/profile.dart';
+import '../../core/polls/home_feed_provider.dart';
+import '../../core/polls/swipe_feed_provider.dart';
 import '../home/home_page.dart';
 import 'profile_page.dart';
 
@@ -80,6 +82,9 @@ class _BlockedUsersPageState extends ConsumerState<BlockedUsersPage> {
     try {
       await ref.read(blockRepositoryProvider).unblock(profile.id);
       if (!mounted) return;
+      ref.invalidate(homeFeedProvider);
+      ref.invalidate(followingFeedProvider);
+      ref.invalidate(swipeFeedProvider);
       setState(() => _profiles.removeWhere((p) => p.id == profile.id));
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

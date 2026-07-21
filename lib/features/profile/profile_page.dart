@@ -11,6 +11,8 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_widgets.dart';
 import '../../core/theme/theme_mode_provider.dart';
 import '../../models/poll.dart';
+import '../../core/polls/home_feed_provider.dart';
+import '../../core/polls/swipe_feed_provider.dart';
 import '../preferences/category_preferences_page.dart';
 import 'blocked_users_page.dart';
 import 'edit_profile_page.dart';
@@ -335,6 +337,14 @@ Future<void> _showBlockConfirmDialog({
     
     // UI'i guncelle (menu ve sayfayi aninda yenile)
     ref.invalidate(_blockStatusProvider(targetUserId));
+    ref.invalidate(homeFeedProvider);
+    ref.invalidate(followingFeedProvider);
+    ref.invalidate(swipeFeedProvider);
+    final me = supabase.auth.currentUser?.id;
+    if (me != null) {
+      ref.invalidate(voteHistoryProvider(me));
+      ref.invalidate(favoritedPollsProvider(me));
+    }
     
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -369,6 +379,14 @@ Future<void> _unblockDirectly({
     if (!context.mounted) return;
     
     ref.invalidate(_blockStatusProvider(targetUserId));
+    ref.invalidate(homeFeedProvider);
+    ref.invalidate(followingFeedProvider);
+    ref.invalidate(swipeFeedProvider);
+    final me = supabase.auth.currentUser?.id;
+    if (me != null) {
+      ref.invalidate(voteHistoryProvider(me));
+      ref.invalidate(favoritedPollsProvider(me));
+    }
     
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -467,6 +485,14 @@ class _BlockedScreenState extends ConsumerState<_BlockedScreen> {
       await ref.read(blockRepositoryProvider).unblock(widget.userId);
       if (!mounted) return;
       ref.invalidate(_blockStatusProvider(widget.userId));
+      ref.invalidate(homeFeedProvider);
+      ref.invalidate(followingFeedProvider);
+      ref.invalidate(swipeFeedProvider);
+      final me = supabase.auth.currentUser?.id;
+      if (me != null) {
+        ref.invalidate(voteHistoryProvider(me));
+        ref.invalidate(favoritedPollsProvider(me));
+      }
       
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

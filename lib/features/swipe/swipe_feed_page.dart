@@ -546,13 +546,13 @@ class _SwipeDeckState extends ConsumerState<_SwipeDeck> with SingleTickerProvide
     final rawPoll = _polls[_index];
     final favoritedIds = ref.watch(favoritedPollIdsProvider).valueOrNull;
     
-    final isFavorited = favoritedIds != null ? favoritedIds.contains(rawPoll.id) : rawPoll.isFavorited;
+    final isFavorited = favoritedIds?.contains(rawPoll.id) ?? rawPoll.isFavorited;
     final poll = rawPoll.copyWithFavorited(isFavorited);
     
     final rawNextPoll = _index + 1 < _polls.length ? _polls[_index + 1] : null;
-    final nextPoll = rawNextPoll != null
-        ? rawNextPoll.copyWithFavorited(favoritedIds != null ? favoritedIds.contains(rawNextPoll.id) : rawNextPoll.isFavorited)
-        : null;
+    final nextPoll = rawNextPoll?.copyWithFavorited(
+      favoritedIds?.contains(rawNextPoll.id) ?? rawNextPoll.isFavorited,
+    );
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
 

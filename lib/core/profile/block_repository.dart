@@ -39,6 +39,28 @@ class BlockRepository {
     return result as bool? ?? false;
   }
 
+  /// Verilen yazar ID'leri listesindeki her bir kullanici icin `isBlockedEitherWay` 
+  /// (hem bizim engelledigimiz hem de bizi engelleyen) kontrolu yapar ve 
+  /// aralarinda herhangi bir engel bulunan yazar ID'lerini dondurur.
+  /// Not: RLS bizi engelleyenleri toplu cekmeye izin vermedigi icin,
+  /// bu sekilde author bazinda SECURITY DEFINER olan RPC cagirilarak yapilmalidir.
+  Future<Set<String>> getBlockedAuthors(Iterable<String> authorIds) async {
+    final uniqueIds = authorIds.toSet().toList();
+    if (uniqueIds.isEmpty) return {};
+
+    final blockStatuses = await Future.wait(
+      uniqueIds.map((id) => isBlockedEitherWay(id))
+    );
+
+    final blockedAuthors = <String>{};
+    for (int i = 0; i < uniqueIds.length; i++) {
+      if (blockStatuses[i]) {
+        blockedAuthors.add(uniqueIds[i]);
+      }
+    }
+    return blockedAuthors;
+  }
+
   /// [userId]'yi engelle. Zaten engelleniyorsa sessizce yok say
   /// (follow_repository.dart + vote_repository.dart'taki cift katmanli
   /// guvenlik deseniyle ayni yaklasim).
