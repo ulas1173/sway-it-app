@@ -257,7 +257,7 @@ class _SwipeBody extends ConsumerWidget {
   }
 }
 
-class _SwipeDeck extends StatefulWidget {
+class _SwipeDeck extends ConsumerStatefulWidget {
   const _SwipeDeck({
     required this.initialPolls,
     required this.onVote,
@@ -277,7 +277,7 @@ class _SwipeDeck extends StatefulWidget {
   final Future<void> Function() onRefresh;
 
   @override
-  State<_SwipeDeck> createState() => _SwipeDeckState();
+  ConsumerState<_SwipeDeck> createState() => _SwipeDeckState();
 }
 
 /// Geri Al yiginindaki tek bir kayit: hangi sway ne yone (A/B ya da
@@ -289,7 +289,7 @@ class _VoteHistoryEntry {
   final bool wasRight;
 }
 
-class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMixin {
+class _SwipeDeckState extends ConsumerState<_SwipeDeck> with SingleTickerProviderStateMixin {
   late final List<Poll> _polls = List.of(widget.initialPolls);
   int _index = 0;
   Offset _dragOffset = Offset.zero;
@@ -471,8 +471,12 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
 
     try {
       final poll = _polls[pollIndex];
+      
+      // Merkezi provider'dan taze degeri oku
+      final favoritedIds = ref.read(favoritedPollIdsProvider).valueOrNull;
+      final isFavorited = favoritedIds != null ? favoritedIds.contains(poll.id) : poll.isFavorited;
 
-      if (poll.isFavorited) {
+      if (isFavorited) {
         final confirm = await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
@@ -502,19 +506,17 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
         if (confirm != true) return;
       }
 
-      // Optimistic update: butonu aninda tersine cevir, ag istegi arka
-      // planda devam eder.
-      final optimisticValue = !poll.isFavorited;
+      final optimisticValue = !isFavorited;
       setState(() => _polls[pollIndex] = poll.copyWithFavorited(optimisticValue));
 
       try {
-        final confirmedValue = await widget.onToggleFavorite(poll.id);
-        if (mounted && confirmedValue != optimisticValue) {
-          setState(() => _polls[pollIndex] = _polls[pollIndex].copyWithFavorited(confirmedValue));
-        }
+        await ref.read(favoritedPollIdsProvider.notifier).toggleFavorite(
+          poll.id,
+          optimisticValue: optimisticValue,
+        );
       } catch (e) {
         if (mounted) {
-          setState(() => _polls[pollIndex] = poll);
+          setState(() => _polls[pollIndex] = poll.copyWithFavorited(!optimisticValue));
           ScaffoldMessenger.of(context)
               .showSnackBar(SnackBar(content: Text('Favori güncellenemedi: $e')));
         }
@@ -541,8 +543,16 @@ class _SwipeDeckState extends State<_SwipeDeck> with SingleTickerProviderStateMi
       );
     }
 
-    final poll = _polls[_index];
-    final nextPoll = _index + 1 < _polls.length ? _polls[_index + 1] : null;
+    final rawPoll = _polls[_index];
+    final favoritedIds = ref.watch(favoritedPollIdsProvider).valueOrNull;
+    
+    final isFavorited = favoritedIds != null ? favoritedIds.contains(rawPoll.id) : rawPoll.isFavorited;
+    final poll = rawPoll.copyWithFavorited(isFavorited);
+    
+    final rawNextPoll = _index + 1 < _polls.length ? _polls[_index + 1] : null;
+    final nextPoll = rawNextPoll != null
+        ? rawNextPoll.copyWithFavorited(favoritedIds != null ? favoritedIds.contains(rawNextPoll.id) : rawNextPoll.isFavorited)
+        : null;
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
 

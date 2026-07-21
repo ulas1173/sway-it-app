@@ -45,12 +45,29 @@ class _PollPreviewCardState extends ConsumerState<PollPreviewCard> {
     _poll = widget.poll;
   }
 
+  @override
+  void didUpdateWidget(PollPreviewCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Eger disaridan gelen poll degisirse (or. feed yenilendiyse), 
+    // local kopyamizi tazeliyoruz ki eski veride takili kalmasin.
+    if (oldWidget.poll.id != widget.poll.id) {
+      _poll = widget.poll;
+    } else if (oldWidget.poll.isFavorited != widget.poll.isFavorited) {
+      _poll = _poll.copyWithFavorited(widget.poll.isFavorited);
+    }
+  }
+
   Future<void> _toggleFavorite() async {
     if (_isTogglingFavorite) return;
     _isTogglingFavorite = true;
 
     try {
-      if (_poll.isFavorited) {
+      // 1. GUNCEL DURUMU OKU: Merkezi provider'dan taze degeri al, 
+      // henuz yuklenmediyse poll ustundeki degeri kullan.
+      final favoritedIds = ref.read(favoritedPollIdsProvider).valueOrNull;
+      final isFavorited = favoritedIds != null ? favoritedIds.contains(_poll.id) : _poll.isFavorited;
+
+      if (isFavorited) {
         final confirm = await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
@@ -80,20 +97,21 @@ class _PollPreviewCardState extends ConsumerState<PollPreviewCard> {
         if (confirm != true) return;
       }
 
-      final optimisticValue = !_poll.isFavorited;
+      final optimisticValue = !isFavorited;
       setState(() => _poll = _poll.copyWithFavorited(optimisticValue));
 
       try {
-        final confirmedValue = await ref.read(favoriteRepositoryProvider).toggleFavorite(_poll.id);
+        // Artik dogrudan repository yerine merkezi Notifier'i cagiriyoruz
+        await ref.read(favoritedPollIdsProvider.notifier).toggleFavorite(
+          _poll.id,
+          optimisticValue: optimisticValue,
+        );
         
         final userId = supabase.auth.currentUser?.id;
         if (userId != null) {
           ref.invalidate(favoritedPollsProvider(userId));
         }
 
-        if (mounted && confirmedValue != optimisticValue) {
-          setState(() => _poll = _poll.copyWithFavorited(confirmedValue));
-        }
       } catch (e) {
         if (mounted) {
           setState(() => _poll = _poll.copyWithFavorited(!optimisticValue));
@@ -109,7 +127,12 @@ class _PollPreviewCardState extends ConsumerState<PollPreviewCard> {
 
   @override
   Widget build(BuildContext context) {
-    final poll = _poll;
+    // Merkezi state'den gercek favori durumunu oku
+    final favoritedIds = ref.watch(favoritedPollIdsProvider).valueOrNull;
+    final isFavorited = favoritedIds != null ? favoritedIds.contains(_poll.id) : _poll.isFavorited;
+    
+    // Gorseli cizerken gercek favori durumuyla kopyalanmis poll'u kullan
+    final poll = _poll.copyWithFavorited(isFavorited);
     final isAb = poll.pollType == 'ab';
     // PollResultBars, "senin secimin" vurgusunu poll.votedOptionId'den okur.
     // Profil listelerinden gelen Poll nesnelerinde bu alan normalde bos

@@ -81,3 +81,69 @@ class FavoriteRepository {
 }
 
 final favoriteRepositoryProvider = Provider<FavoriteRepository>((ref) => FavoriteRepository());
+
+/// Tüm uygulamada "bu sway favorilerimde mi?" sorusunun tek ve merkezi
+/// yanitidir (Single Source of Truth). Oylama, kesif, profil veya herhangi
+/// bir ekrandaki kalp butonu BU provider'i dinler; boylece bir ekranda
+/// favoriye alinan sway, diger ekranda (eski bir listeden gelse bile)
+/// aninda 'dolu kalp' olarak guncellenir.
+final favoritedPollIdsProvider = StateNotifierProvider<FavoritedPollIdsNotifier, AsyncValue<Set<String>>>((ref) {
+  return FavoritedPollIdsNotifier(ref);
+});
+
+class FavoritedPollIdsNotifier extends StateNotifier<AsyncValue<Set<String>>> {
+  FavoritedPollIdsNotifier(this.ref) : super(const AsyncLoading()) {
+    _init();
+  }
+
+  final Ref ref;
+
+  Future<void> _init() async {
+    try {
+      final ids = await ref.read(favoriteRepositoryProvider).fetchMyFavoritedPollIds();
+      state = AsyncData(ids);
+    } catch (e, st) {
+      state = AsyncError(e, st);
+    }
+  }
+
+  /// Favori durumunu tersine cevirir, optimistic UI guncellemesi yapar.
+  /// Hata durumunda veya sonuc beklenenden farkliysa otomatik geri alir.
+  Future<bool> toggleFavorite(String pollId, {required bool optimisticValue}) async {
+    final currentState = state;
+    if (currentState is! AsyncData<Set<String>>) return optimisticValue;
+
+    final currentIds = currentState.value;
+    final isFavorited = currentIds.contains(pollId);
+
+    // Optimistic UI guncellemesi
+    final newIds = Set<String>.from(currentIds);
+    if (isFavorited) {
+      newIds.remove(pollId);
+    } else {
+      newIds.add(pollId);
+    }
+    state = AsyncData(newIds);
+
+    try {
+      final confirmedValue = await ref.read(favoriteRepositoryProvider).toggleFavorite(pollId);
+      
+      // Eger backend'den donen sonuc bekledigimizden farkliysa (ornegin
+      // baska bir cihazda coktan silinmisse), durumu duzelt.
+      if (confirmedValue != !isFavorited) {
+        final rolledBack = Set<String>.from(currentIds);
+        if (confirmedValue) {
+          rolledBack.add(pollId);
+        } else {
+          rolledBack.remove(pollId);
+        }
+        state = AsyncData(rolledBack);
+      }
+      return confirmedValue;
+    } catch (e) {
+      // Hata durumunda degisikligi geri al
+      state = AsyncData(currentIds);
+      rethrow;
+    }
+  }
+}
