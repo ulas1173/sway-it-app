@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/categories/category_preference_repository.dart';
 import '../../core/categories/category_providers.dart';
 import '../../core/supabase/supabase_service.dart';
+import '../../core/theme/app_theme.dart';
 import '../../models/category.dart';
 
 class CategoryPreferencesPage extends ConsumerStatefulWidget {
@@ -50,18 +51,23 @@ class _CategoryPreferencesPageState extends ConsumerState<CategoryPreferencesPag
   }
 
   Widget _buildBody(List<AppCategory> categories) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Column(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
           child: Row(
             children: [
-              Icon(Icons.tune, color: Theme.of(context).colorScheme.primary),
+              Icon(Icons.tune, color: AppTheme.primaryBrand),
               const SizedBox(width: 8),
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Swipe akışında öncelikle görmek istediğin kategorileri seç. '
                   'Hiçbirini seçmezsen tüm kategoriler eşit sırayla gösterilir.',
+                  style: TextStyle(
+                    color: AppTheme.secondaryText(context),
+                  ),
                 ),
               ),
             ],
@@ -77,7 +83,26 @@ class _CategoryPreferencesPageState extends ConsumerState<CategoryPreferencesPag
                 final isSelected = _selected.contains(category.id);
                 return FilterChip(
                   label: Text(category.name),
+                  labelStyle: TextStyle(
+                    color: isSelected
+                        ? Colors.white
+                        : (isDark ? Colors.white : AppTheme.lightInk),
+                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                  ),
                   selected: isSelected,
+                  showCheckmark: false,
+                  selectedColor: AppTheme.primaryBrand,
+                  backgroundColor: isDark ? AppTheme.darkCardElevated : Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
+                    side: BorderSide(
+                      color: isSelected
+                          ? AppTheme.primaryBrand
+                          : (isDark
+                              ? Colors.white.withValues(alpha: 0.12)
+                              : Colors.grey.shade300),
+                    ),
+                  ),
                   onSelected: (selected) => setState(() {
                     if (selected) {
                       _selected.add(category.id);
@@ -95,12 +120,20 @@ class _CategoryPreferencesPageState extends ConsumerState<CategoryPreferencesPag
           child: SizedBox(
             width: double.infinity,
             child: FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: AppTheme.primaryBrand,
+                foregroundColor: Colors.white,
+                side: BorderSide.none, // To override any dark mode border
+              ),
               onPressed: _isSaving ? null : _handleSave,
               child: _isSaving
                   ? const SizedBox(
                       height: 20,
                       width: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
                     )
                   : const Text('Kaydet'),
             ),
