@@ -1241,7 +1241,7 @@ class _PollGridItem extends ConsumerWidget {
           if (poll.pollType == 'ab' && highlightOptionId == null)
             Positioned(
               top: 4,
-              right: 4,
+              left: 4,
               child: Container(
                 padding: const EdgeInsets.all(3),
                 decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.45), shape: BoxShape.circle),
@@ -1250,12 +1250,12 @@ class _PollGridItem extends ConsumerWidget {
             ),
           if (highlightOptionId != null)
             Positioned(
-              top: 6,
-              right: 6,
+              top: 4,
+              left: 4,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(20),
+                  shape: BoxShape.circle,
                   gradient: LinearGradient(
                     colors: [
                       AppTheme.primaryBrand.withValues(alpha: 0.9),
@@ -1263,40 +1263,36 @@ class _PollGridItem extends ConsumerWidget {
                     ],
                   ),
                 ),
+                child: const Icon(
+                  Icons.check,
+                  size: 14,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          if (poll.isConcluded)
+            Positioned(
+              top: 4,
+              right: 4,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.6),
+                  borderRadius: BorderRadius.circular(12),
+                ),
                 child: Text(
-                  '✓ Swayledin',
-                  style: GoogleFonts.inter(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                  ),
+                  'Sonuçlandı',
+                  style: GoogleFonts.inter(fontSize: 9, color: Colors.white, fontWeight: FontWeight.bold),
                 ),
               ),
             ),
           Positioned(
             left: 4,
             bottom: 4,
-            child: Row(
-              children: [
-                if (poll.isConcluded)
-                  Container(
-                    margin: const EdgeInsets.only(right: 4),
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.6),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      'Sonuçlandı',
-                      style: GoogleFonts.inter(fontSize: 9, color: Colors.white, fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                resultsAsync.when(
-                  data: (results) => _buildBadge(results),
-                  loading: () => const SizedBox.shrink(),
-                  error: (_, _) => const SizedBox.shrink(),
-                ),
-              ],
+            child: resultsAsync.when(
+              data: (results) => _buildBadge(results),
+              loading: () => const SizedBox.shrink(),
+              error: (_, _) => const SizedBox.shrink(),
             ),
           ),
         ],
@@ -1306,19 +1302,54 @@ class _PollGridItem extends ConsumerWidget {
 
   Widget _buildBadge(Map<String, Map<String, dynamic>> results) {
     Map<String, dynamic>? r;
+    String? topOptionId;
     if (highlightOptionId != null && results.containsKey(highlightOptionId)) {
       r = results[highlightOptionId];
+      topOptionId = highlightOptionId;
     } else if (results.isNotEmpty) {
-      final sorted = results.values.toList()
-        ..sort((a, b) => (b['vote_percentage'] as num).compareTo(a['vote_percentage'] as num));
-      r = sorted.first;
+      final sortedEntries = results.entries.toList()
+        ..sort((a, b) => (b.value['vote_percentage'] as num).compareTo(a.value['vote_percentage'] as num));
+      r = sortedEntries.first.value;
+      topOptionId = sortedEntries.first.key;
     }
-    if (r == null) return const SizedBox.shrink();
+    if (r == null || topOptionId == null) return const SizedBox.shrink();
+
+    final percentage = (r['vote_percentage'] as num).toDouble();
+    PollOption? option;
+    for (final o in poll.options) {
+      if (o.id == topOptionId) {
+        option = o;
+        break;
+      }
+    }
+
+    Color? badgeColor;
+    Gradient? badgeGradient;
+    
+    if (percentage == 50.0) {
+      badgeGradient = LinearGradient(
+        colors: [
+          AppTheme.actionCoral.withValues(alpha: 0.75),
+          const Color(0xFF8B5CF6).withValues(alpha: 0.75),
+        ],
+      );
+    } else if (percentage > 0 && option != null) {
+      if (option.optionKey == 'A' || option.optionKey == 'YES') {
+        badgeColor = AppTheme.actionCoral.withValues(alpha: 0.75);
+      } else if (option.optionKey == 'B' || option.optionKey == 'NO') {
+        badgeColor = const Color(0xFF8B5CF6).withValues(alpha: 0.75);
+      } else {
+        badgeColor = Colors.black54;
+      }
+    } else {
+      badgeColor = Colors.black54;
+    }
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        color: Colors.black54,
+        color: badgeColor,
+        gradient: badgeGradient,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(

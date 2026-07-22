@@ -204,13 +204,18 @@ class _SwipeBody extends ConsumerWidget {
               initialPolls: polls,
               onRefresh: () => onRefresh(),
               onVote: (poll, optionId) async {
-                // P0001 guvenlik agi: oylanmis / sonuclanmis swaye oy API'si cagrilmaz.
-                if (poll.isVoted || poll.isConcluded) return;
+                final isOwnSway = poll.authorId == supabase.auth.currentUser?.id;
+                // P0001 guvenlik agi: oylanmis / sonuclanmis / kendi swayine oy API'si cagrilmaz.
+                if (poll.isVoted || poll.isConcluded || isOwnSway) return;
                 await ref.read(voteRepositoryProvider).castVote(pollId: poll.id, optionId: optionId);
                 // Profildeki "Swaylediklerim" sekmesi bu oy ile guncellensin (o sway
                 // henuz sonuclanmamis olsa bile bir sonraki ziyarette taze veri gelsin).
                 final userId = supabase.auth.currentUser?.id;
-                if (userId != null) ref.invalidate(voteHistoryProvider(userId));
+                if (userId != null) {
+                  ref.invalidate(voteHistoryProvider(userId));
+                  ref.invalidate(favoritedPollsProvider(userId));
+                  ref.invalidate(createdPollsProvider(userId));
+                }
                 // KRITIK DUZELTME: pollResultsProvider (oy sayisi/yuzdesi) bu swaye
                 // ozel, autoDispose bir provider - eger bu sway baska bir sekmede
                 // (ornegin Profil > Favorilerim, IndexedStack sayesinde hep canli)
@@ -232,26 +237,17 @@ class _SwipeBody extends ConsumerWidget {
                 // gecersiz kil - aksi halde geri alinan oy hala sayima dahilmis
                 // gibi gorunmeye devam edebilir.
                 ref.invalidate(pollResultsProvider(pollId));
+                final userId = supabase.auth.currentUser?.id;
+                if (userId != null) {
+                  ref.invalidate(voteHistoryProvider(userId));
+                  ref.invalidate(favoritedPollsProvider(userId));
+                  ref.invalidate(createdPollsProvider(userId));
+                }
                 // Geri alma da coin odulunu (-1) ters trigger ile aninda geri alir;
                 // ayni nedenle bakiyeyi burada da gecersiz kilip senkron gosteriyoruz.
                 ref.invalidate(walletBalanceProvider);
               },
-              // KRITIK DUZELTME: artik UI'nin "yeni durum ne olmali" diye tahmin
-              // etmesine gerek yok - toggleFavorite() once veritabaninda kaydin
-              // gercekten var olup olmadigina BAKAR, sonra DELETE ya da INSERT
-              // yapar ve GERCEK/guncel durumu dondurur. Bu, "zaten favoride olan
-              // bir swayi tekrar favorilemeye calisirken duplicate key hatasi"
-              // sorununu kokten cozer.
-              onToggleFavorite: (pollId) async {
-                final nowFavorited = await ref.read(favoriteRepositoryProvider).toggleFavorite(pollId);
-                // Profil sayfasi IndexedStack icinde onceden yuklendigi icin
-                // favoritedPollsProvider'in cache'i bayat kalabiliyor; burada
-                // invalidate ederek Profil'e gidildiginde taze liste cekilmesini
-                // (ya da halihazirda acik ise anlik yenilenmesini) sagliyoruz.
-                final userId = supabase.auth.currentUser?.id;
-                if (userId != null) ref.invalidate(favoritedPollsProvider(userId));
-                return nowFavorited;
-              },
+              // Favori islemi _SwipeDeck icinde favoritedPollIdsProvider uzerinden yonetiliyor.
             ),
     );
   }
@@ -262,18 +258,12 @@ class _SwipeDeck extends ConsumerStatefulWidget {
     required this.initialPolls,
     required this.onVote,
     required this.onUndo,
-    required this.onToggleFavorite,
     required this.onRefresh,
   });
 
   final List<Poll> initialPolls;
   final Future<void> Function(Poll poll, String optionId) onVote;
   final Future<void> Function(String pollId) onUndo;
-
-  /// Favori durumunu tersine cevirir ve VERITABANINDAN dogrulanmis GUNCEL
-  /// durumu (true = artik favoride) dondurur - UI bu donen degere gore
-  /// senkronize olur, kendi tahminine guvenmez.
-  final Future<bool> Function(String pollId) onToggleFavorite;
   final Future<void> Function() onRefresh;
 
   @override
@@ -381,9 +371,10 @@ class _SwipeDeckState extends ConsumerState<_SwipeDeck> with SingleTickerProvide
     // kart kaydirirsa); yerel kopya alarak yaris durumunu onluyoruz.
     final isRight = _pendingIsRight;
 
-    // P0001: oylanmis veya sonuclanmis swayde oy API'sine HIC gitme;
+    final isOwnSway = poll.authorId == supabase.auth.currentUser?.id;
+    // P0001: oylanmis, sonuclanmis veya KENDI swayinde oy API'sine HIC gitme;
     // karti sadece gec (kullanici sonuclari gorup sonraki swaye gecer).
-    if (poll.isVoted || poll.isConcluded) {
+    if (poll.isVoted || poll.isConcluded || isOwnSway) {
       setState(() {
         _index++;
         _dragOffset = Offset.zero;
@@ -514,6 +505,10 @@ class _SwipeDeckState extends ConsumerState<_SwipeDeck> with SingleTickerProvide
           poll.id,
           optimisticValue: optimisticValue,
         );
+        final userId = supabase.auth.currentUser?.id;
+        if (userId != null) {
+          ref.invalidate(favoritedPollsProvider(userId));
+        }
       } catch (e) {
         if (mounted) {
           setState(() => _polls[pollIndex] = poll.copyWithFavorited(!optimisticValue));
@@ -592,8 +587,8 @@ class _SwipeDeckState extends ConsumerState<_SwipeDeck> with SingleTickerProvide
                         // diger butonlari (profil, favori) da bozdugu icin,
                         // sadece onPan event'lerini null yapiyoruz.
                         GestureDetector(
-                          onPanUpdate: (poll.isVoted || poll.isConcluded) ? null : _onPanUpdate,
-                          onPanEnd: (poll.isVoted || poll.isConcluded) ? null : _onPanEnd,
+                          onPanUpdate: (poll.isVoted || poll.isConcluded || poll.authorId == supabase.auth.currentUser?.id) ? null : _onPanUpdate,
+                          onPanEnd: (poll.isVoted || poll.isConcluded || poll.authorId == supabase.auth.currentUser?.id) ? null : _onPanEnd,
                           child: Transform.translate(
                             offset: currentOffset,
                             child: Transform.rotate(
@@ -640,10 +635,11 @@ class _SwipeDeckState extends ConsumerState<_SwipeDeck> with SingleTickerProvide
     // ekrana ilk geldiginde ASLA yanlislikla "bos" gorunmez.
     final isFavorited = poll.isFavorited;
     final isAb = poll.pollType == 'ab';
+    final isOwnSway = poll.authorId == supabase.auth.currentUser?.id;
 
-    // Oylanmis VEYA sonuclanmis swaylerde A/B butonlari gizlenir; tekrar
+    // Oylanmis, sonuclanmis veya kendi swaylerinde A/B butonlari gizlenir; tekrar
     // oy / kaydirma yolu acik birakilmaz (P0001).
-    if (poll.isVoted || poll.isConcluded) {
+    if (poll.isVoted || poll.isConcluded || isOwnSway) {
       // Kalp butonu ve "Toplam X Oy" yazisi artik sonuc cubuklarinin
       // YANINDA degil, aralarinda/merkezinde - simetrik ve estetik bir
       // duzen icin bu kompozisyonun tamami PollResultBars'a devredildi.
@@ -982,9 +978,37 @@ class _PollCard extends ConsumerWidget {
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: canOpenProfile ? () => _openAuthorProfile(context, ref) : null,
-              child: Text(
-                poll.displayAuthorName,
-                style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 14, color: isDark ? Colors.white : const Color(0xFF1C1C1E)),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      poll.displayAuthorName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 14, color: isDark ? Colors.white : const Color(0xFF1C1C1E)),
+                    ),
+                  ),
+                  if (poll.authorId == supabase.auth.currentUser?.id) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppTheme.primaryBrand.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(color: AppTheme.primaryBrand.withValues(alpha: 0.3)),
+                      ),
+                      child: Text(
+                        'Senin',
+                        style: GoogleFonts.inter(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.primaryBrand,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
           ),
