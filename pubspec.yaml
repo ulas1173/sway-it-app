@@ -54,6 +54,10 @@ dependencies:
   image_cropper: ^12.2.1
   flutter_svg: ^2.3.0
 
+  # Ağdan indirilen görselleri diske önbelleğe alır; aynı URL ikinci kez
+  # gösterildiğinde ağ isteği atılmaz → Supabase egress kullanımını azaltır.
+  cached_network_image: ^3.4.1
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

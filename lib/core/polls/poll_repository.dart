@@ -107,6 +107,17 @@ class PollRepository {
     }
   }
 
+  /// Bir swayi soft-delete ile siler. Dogrudan .update() kullanmak PostgreSQL
+  /// RLS'in WITH CHECK mekanizmasina takiliyor (SELECT politikasindaki
+  /// `deleted_at IS NULL` kosulu, UPDATE sonrasi yeni satira da uygulanir).
+  /// Bu nedenle SECURITY DEFINER tanimli soft_delete_poll RPC'si kullanilir:
+  /// fonksiyon RLS'i dahili yetki kontroluyle (author_id = auth.uid()) bypass
+  /// eder ve satiri guvenle gunceller.
+  Future<void> deletePoll(String pollId) async {
+    await _client.rpc('soft_delete_poll', params: {'p_poll_id': pollId});
+  }
+
+
   Future<String> _uploadOptionImage(
     String userId,
     String pollId,

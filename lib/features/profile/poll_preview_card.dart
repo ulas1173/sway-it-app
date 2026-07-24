@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/polls/favorite_repository.dart';
+import '../../core/polls/home_feed_provider.dart';
+import '../../core/polls/poll_providers.dart';
 import '../../core/profile/profile_providers.dart';
 import '../../core/supabase/supabase_service.dart';
 import '../../core/theme/app_theme.dart';
@@ -125,8 +127,85 @@ class _PollPreviewCardState extends ConsumerState<PollPreviewCard> {
     }
   }
 
+  bool _isDeletingPoll = false;
+
+  /// Profil onizleme karti uzerindeki kendi swayini siler (soft delete).
+  Future<void> _handleDeletePoll() async {
+    if (_isDeletingPoll) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppTheme.surfaceCard(context),
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          "Sway'i Sil",
+          style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 17, color: AppTheme.primaryText(context)),
+        ),
+        content: Text(
+          "Bu sway'i sildiğinizde geri alamazsınız, oylar ve yorumlar da kaybolur. Emin misiniz?",
+          style: GoogleFonts.inter(fontSize: 14, height: 1.5, color: AppTheme.secondaryText(context)),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(
+              'Vazgeç',
+              style: TextStyle(
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? Colors.white70
+                    : Colors.black54,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text('Sil', style: TextStyle(color: AppTheme.actionCoral)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    _isDeletingPoll = true;
+    try {
+      await ref.read(pollRepositoryProvider).deletePoll(_poll.id);
+      if (!mounted) return;
+
+      // Onizleme sayfasini kapat
+      Navigator.of(context).pop();
+
+      // Feed provider'larini gecersiz kil
+      final userId = supabase.auth.currentUser?.id;
+      if (userId != null) {
+        ref.invalidate(createdPollsProvider(userId));
+        ref.invalidate(favoritedPollsProvider(userId));
+        ref.invalidate(voteHistoryProvider(userId));
+      }
+      ref.invalidate(homeFeedProvider);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Sway silindi.', style: GoogleFonts.inter(fontSize: 14)),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Sway silinemedi: $e')));
+      }
+    } finally {
+      if (mounted) _isDeletingPoll = false;
+    }
+  }
+
+
   @override
   Widget build(BuildContext context) {
+
     // Merkezi state'den gercek favori durumunu oku
     final favoritedIds = ref.watch(favoritedPollIdsProvider).valueOrNull;
     final isFavorited = favoritedIds != null ? favoritedIds.contains(_poll.id) : _poll.isFavorited;
@@ -164,8 +243,13 @@ class _PollPreviewCardState extends ConsumerState<PollPreviewCard> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Profil bilgisinin oldugu ust bar.
-              if (!poll.isAnonymous) _PollAuthorRow(authorId: poll.authorId),
+              // Profil bilgisinin oldugu ust bar (anonim swaylerde de gorunur).
+              _PollAuthorRow(
+                poll: poll,
+                onDelete: poll.authorId == supabase.auth.currentUser?.id
+                    ? _handleDeletePoll
+                    : null,
+              ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
                 child: Text(
@@ -268,48 +352,184 @@ class _PollPreviewCardState extends ConsumerState<PollPreviewCard> {
 }
 
 /// Sway'i paylasan kullaniciyi gosteren satir: kucuk avatar + kullanici
-/// adi. Dokununca ilgili kisinin profiline gidilir - eger paylasan KENDIMIZ
-/// isek (kendi Sway'imiz), yeni bir sayfa ACILMAZ, dogrudan alt menudeki
-/// Profil sekmesine gecilir (bkz. homeTabIndexProvider).
+/// adi + (kendi swayiyse) uc nokta silme menusu. Dokununca ilgili kisinin
+/// profiline gidilir.
 class _PollAuthorRow extends ConsumerWidget {
-  const _PollAuthorRow({required this.authorId});
+  const _PollAuthorRow({required this.poll, this.onDelete});
 
-  final String authorId;
+  final Poll poll;
+
+  /// Dolu ise bu satirda silme menusu gosterilir (sadece kendi swayleri icin).
+  final VoidCallback? onDelete;
 
   void _openProfile(BuildContext context, WidgetRef ref) {
-    if (authorId == supabase.auth.currentUser?.id) {
+    if (poll.isAnonymous) return;
+    if (poll.authorId == supabase.auth.currentUser?.id) {
       ref.read(homeTabIndexProvider.notifier).state = profileTabIndex;
       return;
     }
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => ProfilePage(userId: authorId)),
+      MaterialPageRoute(builder: (_) => ProfilePage(userId: poll.authorId)),
+    );
+  }
+
+  void _showDeleteSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppTheme.surfaceCard(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: Colors.grey.withValues(alpha: 0.35),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              ListTile(
+                leading: Icon(Icons.delete_outline_rounded, color: AppTheme.actionCoral),
+                title: Text(
+                  'Bu sway\'i sil',
+                  style: GoogleFonts.inter(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500,
+                    color: AppTheme.actionCoral,
+                  ),
+                ),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  onDelete?.call();
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final usernameAsync = ref.watch(usernameProvider(authorId));
+    final isOwnSway = poll.authorId == supabase.auth.currentUser?.id;
+    final isAnonymous = poll.isAnonymous;
+    final usernameAsync = isAnonymous ? null : ref.watch(usernameProvider(poll.authorId));
 
     return InkWell(
-      onTap: () => _openProfile(context, ref),
+      onTap: (!isAnonymous && poll.authorUsername != null) ? () => _openProfile(context, ref) : null,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+        padding: const EdgeInsets.fromLTRB(16, 16, 8, 0),
         child: Row(
           children: [
-            UserAvatar(userId: authorId, radius: 14),
+            isAnonymous
+                ? CircleAvatar(
+                    radius: 14,
+                    backgroundColor: AppTheme.primaryBrand.withValues(alpha: 0.12),
+                    child: Icon(Icons.person, size: 15, color: AppTheme.primaryBrand),
+                  )
+                : UserAvatar(userId: poll.authorId, radius: 14),
             const SizedBox(width: 8),
-            usernameAsync.when(
-              data: (name) => Text(
-                '@$name',
-                style: GoogleFonts.inter(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
-                  color: AppTheme.primaryText(context),
+            Expanded(
+              child: isAnonymous
+                  ? Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Anonim',
+                          style: GoogleFonts.inter(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                            color: AppTheme.primaryText(context),
+                          ),
+                        ),
+                        if (isOwnSway) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: AppTheme.primaryBrand.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(4),
+                              border: Border.all(color: AppTheme.primaryBrand.withValues(alpha: 0.3)),
+                            ),
+                            child: Text(
+                              'Senin',
+                              style: GoogleFonts.inter(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.primaryBrand,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    )
+                  : usernameAsync?.when(
+                        data: (name) => Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                '@$name',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.inter(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
+                                  color: AppTheme.primaryText(context),
+                                ),
+                              ),
+                            ),
+                            if (isOwnSway) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.primaryBrand.withValues(alpha: 0.1),
+                                  borderRadius: BorderRadius.circular(4),
+                                  border: Border.all(color: AppTheme.primaryBrand.withValues(alpha: 0.3)),
+                                ),
+                                child: Text(
+                                  'Senin',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppTheme.primaryBrand,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        loading: () => const SizedBox.shrink(),
+                        error: (_, _) => const SizedBox.shrink(),
+                      ) ??
+                      const SizedBox.shrink(),
+            ),
+            // Sadece KENDI swayinde gosterilen uc nokta menusu.
+            // Baskasinin swayinde hic render edilmez (yer kaplamaz).
+            if (isOwnSway && onDelete != null)
+              SizedBox(
+                width: 32,
+                height: 32,
+                child: IconButton(
+                  padding: EdgeInsets.zero,
+                  icon: Icon(
+                    Icons.more_vert,
+                    size: 18,
+                    color: AppTheme.secondaryText(context),
+                  ),
+                  tooltip: 'Sway seçenekleri',
+                  onPressed: () => _showDeleteSheet(context),
                 ),
               ),
-              loading: () => const SizedBox.shrink(),
-              error: (_, _) => const SizedBox.shrink(),
-            ),
           ],
         ),
       ),

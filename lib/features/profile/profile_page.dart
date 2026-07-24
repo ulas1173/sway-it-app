@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -57,8 +58,8 @@ class ProfilePage extends ConsumerWidget {
                   tooltip: 'Koyu/Aydınlık mod',
                   onPressed: () {
                     final isDark = Theme.of(context).brightness == Brightness.dark;
-                    ref.read(themeModeProvider.notifier).state =
-                        isDark ? ThemeMode.light : ThemeMode.dark;
+                    ref.read(themeModeProvider.notifier).setTheme(
+                        isDark ? ThemeMode.light : ThemeMode.dark);
                   },
                 ),
                 PopupMenuButton<_OwnProfileAction>(
@@ -589,15 +590,46 @@ class _BlockedScreenState extends ConsumerState<_BlockedScreen> {
 }
 
 
-class _ProfileTabs extends ConsumerWidget {
+class _ProfileTabs extends ConsumerStatefulWidget {
   const _ProfileTabs({required this.userId, required this.isOwnProfile});
 
   final String userId;
   final bool isOwnProfile;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_ProfileTabs> createState() => _ProfileTabsState();
+}
+
+class _ProfileTabsState extends ConsumerState<_ProfileTabs> {
+  TabController? _tabController;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final newController = DefaultTabController.of(context);
+    if (_tabController != newController) {
+      _tabController?.removeListener(_handleTabChange);
+      _tabController = newController;
+      _tabController?.addListener(_handleTabChange);
+    }
+  }
+
+  @override
+  void dispose() {
+    _tabController?.removeListener(_handleTabChange);
+    super.dispose();
+  }
+
+  void _handleTabChange() {
+    if (_tabController?.indexIsChanging ?? false) return;
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final userId = widget.userId;
+    final isOwnProfile = widget.isOwnProfile;
 
     // Sayimlar icin ayni provider'lari kullaniyoruz (Riverpod otomatik
     // onbelleklendigi icin sekme icerikleri de bunlari tekrar cekmeyecek,
@@ -609,108 +641,161 @@ class _ProfileTabs extends ConsumerWidget {
 
     final tabController = DefaultTabController.of(context);
 
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          child: Column(
-            children: [
-              GestureDetector(
-                onTap: () => _openAvatarViewer(context, ref, userId),
-                child: Container(
-                  padding: const EdgeInsets.all(3),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: AppTheme.surfaceCard(context),
-                    border: Border.all(color: scheme.primary.withValues(alpha: 0.16), width: 1.5),
-                    boxShadow: AppTheme.softShadowSmall,
-                  ),
-                  child: UserAvatar(userId: userId, radius: 48),
-                ),
-              ),
-              const SizedBox(height: 12),
-              _FollowStatsRow(userId: userId),
-              const SizedBox(height: 12),
-              if (isOwnProfile)
-                FilledButton.tonalIcon(
-                  icon: const Icon(Icons.edit_outlined, size: 16),
-                  label: const Text('Profili Düzenle'),
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const EditProfilePage()),
-                  ),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Theme.of(context).brightness == Brightness.dark 
-                        ? AppTheme.darkCardElevated 
-                        : Colors.black.withValues(alpha: 0.05),
-                    foregroundColor: Theme.of(context).brightness == Brightness.dark 
-                        ? Colors.white 
-                        : AppTheme.lightInk,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-                  ),
-                )
-              else
-                _FollowButton(userId: userId),
-              const SizedBox(height: 12),
-              Container(
-                margin: const EdgeInsets.symmetric(horizontal: 20),
-                decoration: BoxDecoration(
-                  color: AppTheme.surfaceCard(context),
-                  borderRadius: BorderRadius.circular(20),
-                  boxShadow: AppTheme.softShadowSmall,
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    _StatCounter(
-                      label: isOwnProfile ? "Sway'lerim" : "Sway'leri",
-                      value: createdCount,
-                    ),
-                    _StatDivider(),
-                    _StatCounter(
-                      label: isOwnProfile ? 'Swaylediklerim' : 'Swaylediği',
-                      value: votedCount,
-                    ),
-                    _StatDivider(),
-                    _StatCounter(
-                      label: isOwnProfile ? 'Favorilerim' : 'Favorileri',
-                      value: favCount,
-                    ),
-                  ],
-                ),
-              ),
-            ],
+    return CustomScrollView(
+      physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+      slivers: [
+        SwayRefreshControl(
+            onRefresh: () async {
+              ref.invalidate(profileProvider(userId));
+              ref.invalidate(createdPollsProvider(userId));
+              ref.invalidate(voteHistoryProvider(userId));
+              ref.invalidate(favoritedPollsProvider(userId));
+              ref.invalidate(followersCountProvider(userId));
+              ref.invalidate(followingCountProvider(userId));
+              
+              try {
+                await Future.wait([
+                  ref.read(profileProvider(userId).future),
+                  ref.read(createdPollsProvider(userId).future),
+                  ref.read(voteHistoryProvider(userId).future),
+                  ref.read(favoritedPollsProvider(userId).future),
+                  ref.read(followersCountProvider(userId).future),
+                  ref.read(followingCountProvider(userId).future),
+                ]);
+              } catch (_) {}
+            },
           ),
-        ),
-        _ProfileTabSelector(
-          controller: tabController,
-          isOwnProfile: isOwnProfile,
-          hideFavorites: hideFavorites,
-        ),
-        const SizedBox(height: 8),
-        Expanded(
-          child: TabBarView(
-            children: [
-              _PollGridTab(
-                userId: userId,
-                mode: _PollListMode.created,
-                emptyText: isOwnProfile
-                    ? 'Hiç Sway\'in yok.\nİlk swayini paylaşmak için + butonuna dokun.'
-                    : 'Hiç Sway\'i yok.',
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Column(
+                children: [
+                  GestureDetector(
+                    onTap: () => _openAvatarViewer(context, ref, userId),
+                    child: Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: AppTheme.surfaceCard(context),
+                        border: Border.all(color: scheme.primary.withValues(alpha: 0.16), width: 1.5),
+                        boxShadow: AppTheme.softShadowSmall,
+                      ),
+                      child: UserAvatar(userId: userId, radius: 48),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _FollowStatsRow(userId: userId),
+                  const SizedBox(height: 12),
+                  if (isOwnProfile)
+                    FilledButton.tonalIcon(
+                      icon: const Icon(Icons.edit_outlined, size: 16),
+                      label: const Text('Profili Düzenle'),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const EditProfilePage()),
+                      ),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Theme.of(context).brightness == Brightness.dark 
+                            ? AppTheme.darkCardElevated 
+                            : Colors.black.withValues(alpha: 0.05),
+                        foregroundColor: Theme.of(context).brightness == Brightness.dark 
+                            ? Colors.white 
+                            : AppTheme.lightInk,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                      ),
+                    )
+                  else
+                    _FollowButton(userId: userId),
+                  const SizedBox(height: 12),
+                  Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 20),
+                    decoration: BoxDecoration(
+                      color: AppTheme.surfaceCard(context),
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: AppTheme.softShadowSmall,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        _StatCounter(
+                          label: isOwnProfile ? "Sway'lerim" : "Sway'leri",
+                          value: createdCount,
+                        ),
+                        _StatDivider(),
+                        _StatCounter(
+                          label: isOwnProfile ? 'Swaylediklerim' : 'Swaylediği',
+                          value: votedCount,
+                        ),
+                        _StatDivider(),
+                        _StatCounter(
+                          label: isOwnProfile ? 'Favorilerim' : 'Favorileri',
+                          value: favCount,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              _VoteHistoryGridTab(userId: userId),
-              _PollGridTab(
-                userId: userId,
-                mode: _PollListMode.favorited,
-                emptyText: 'Hiç favorisi yok.',
-              ),
-            ],
+            ),
           ),
-        ),
+          SliverPersistentHeader(
+            pinned: true,
+            delegate: _SliverTabBarDelegate(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  _ProfileTabSelector(
+                    controller: tabController,
+                    isOwnProfile: isOwnProfile,
+                    hideFavorites: hideFavorites,
+                  ),
+                  const SizedBox(height: 8),
+                ],
+              ),
+            ),
+          ),
+          
+          if (tabController.index == 0)
+            _PollGridTab(
+              userId: userId,
+              mode: _PollListMode.created,
+              emptyText: isOwnProfile
+                  ? 'Hiç Sway\'in yok.\nİlk swayini paylaşmak için + butonuna dokun.'
+                  : 'Hiç Sway\'i yok.',
+            )
+          else if (tabController.index == 1)
+            _VoteHistoryGridTab(userId: userId)
+          else
+            _PollGridTab(
+              userId: userId,
+              mode: _PollListMode.favorited,
+              emptyText: 'Hiç favorisi yok.',
+            ),
       ],
     );
   }
+}
+
+class _SliverTabBarDelegate extends SliverPersistentHeaderDelegate {
+  _SliverTabBarDelegate({required this.child});
+  final Widget child;
+
+  @override
+  double get minExtent => 56.0; // 48 (tab selector) + 8 (bottom sizedbox)
+  @override
+  double get maxExtent => 56.0;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
+    return Container(
+      color: Theme.of(context).scaffoldBackgroundColor,
+      child: child,
+    );
+  }
+
+  @override
+  bool shouldRebuild(_SliverTabBarDelegate oldDelegate) => true;
 }
 
 /// Instagram tarzi: profil fotografina dokununca tam ekran bir SAYFA
@@ -769,7 +854,7 @@ class _AvatarPopup extends StatelessWidget {
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(24),
-              child: Image.network(imageUrl, fit: BoxFit.contain),
+              child: CachedNetworkImage(imageUrl: imageUrl, fit: BoxFit.contain),
             ),
           ),
         ),
@@ -1123,17 +1208,20 @@ class _PollGridTab extends ConsumerWidget {
     final profile = ref.watch(profileProvider(userId)).valueOrNull;
 
     if (mode == _PollListMode.favorited && !isOwnProfile && profile?.hideFavorites == true) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.lock_outline, size: 48, color: AppTheme.secondaryText(context).withValues(alpha: 0.5)),
-            const SizedBox(height: 16),
-            Text(
-              'Bu kullanıcının favori sway\'leri gizli.',
-              style: TextStyle(color: AppTheme.secondaryText(context)),
-            ),
-          ],
+      return SliverFillRemaining(
+        hasScrollBody: false,
+        child: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.lock_outline, size: 48, color: AppTheme.secondaryText(context).withValues(alpha: 0.5)),
+              const SizedBox(height: 16),
+              Text(
+                'Bu kullanıcının favori sway\'leri gizli.',
+                style: TextStyle(color: AppTheme.secondaryText(context)),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -1143,28 +1231,38 @@ class _PollGridTab extends ConsumerWidget {
         : ref.watch(favoritedPollsProvider(userId));
 
     return pollsAsync.when(
+      skipLoadingOnRefresh: true,
+      skipLoadingOnReload: true,
       data: (polls) {
         if (polls.isEmpty) {
-          return Center(
-            child: Text(emptyText, style: TextStyle(color: AppTheme.secondaryText(context))),
+          return SliverFillRemaining(
+            hasScrollBody: false,
+            child: Center(
+              child: Text(emptyText, style: TextStyle(color: AppTheme.secondaryText(context))),
+            ),
+          );
+        } else {
+          return SliverPadding(
+            padding: const EdgeInsets.all(2),
+            sliver: SliverGrid(
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                mainAxisSpacing: 2,
+                crossAxisSpacing: 2,
+              ),
+              delegate: SliverChildBuilderDelegate(
+                (context, index) => _PollGridItem(
+                  poll: polls[index],
+                  highlightOptionId: polls[index].votedOptionId,
+                ),
+                childCount: polls.length,
+              ),
+            ),
           );
         }
-        return GridView.builder(
-          padding: const EdgeInsets.all(2),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 3,
-            mainAxisSpacing: 2,
-            crossAxisSpacing: 2,
-          ),
-          itemCount: polls.length,
-          itemBuilder: (context, index) => _PollGridItem(
-            poll: polls[index],
-            highlightOptionId: polls[index].votedOptionId,
-          ),
-        );
       },
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Yüklenemedi: $e')),
+      loading: () => const SliverToBoxAdapter(child: Center(child: CircularProgressIndicator())),
+      error: (e, _) => SliverToBoxAdapter(child: Center(child: Text('Yüklenemedi: $e'))),
     );
   }
 }
@@ -1180,31 +1278,41 @@ class _VoteHistoryGridTab extends ConsumerWidget {
     final historyAsync = ref.watch(voteHistoryProvider(userId));
 
     return historyAsync.when(
+      skipLoadingOnRefresh: true,
+      skipLoadingOnReload: true,
       data: (entries) {
         if (entries.isEmpty) {
-          return Center(
-            child: Text(
-              'Henüz sonuçlanmış bir sway yok.',
-              style: TextStyle(color: AppTheme.secondaryText(context)),
+          return SliverFillRemaining(
+            hasScrollBody: false,
+            child: Center(
+              child: Text(
+                'Henüz sonuçlanmış bir sway yok.',
+                style: TextStyle(color: AppTheme.secondaryText(context)),
+              ),
+            ),
+          );
+        } else {
+          return SliverPadding(
+            padding: const EdgeInsets.all(2),
+            sliver: SliverGrid(
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                mainAxisSpacing: 2,
+                crossAxisSpacing: 2,
+              ),
+              delegate: SliverChildBuilderDelegate(
+                (context, index) => _PollGridItem(
+                  poll: entries[index].poll,
+                  highlightOptionId: entries[index].chosenOption.id,
+                ),
+                childCount: entries.length,
+              ),
             ),
           );
         }
-        return GridView.builder(
-          padding: const EdgeInsets.all(2),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 3,
-            mainAxisSpacing: 2,
-            crossAxisSpacing: 2,
-          ),
-          itemCount: entries.length,
-          itemBuilder: (context, index) => _PollGridItem(
-            poll: entries[index].poll,
-            highlightOptionId: entries[index].chosenOption.id,
-          ),
-        );
       },
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Yüklenemedi: $e')),
+      loading: () => const SliverToBoxAdapter(child: Center(child: CircularProgressIndicator())),
+      error: (e, _) => SliverToBoxAdapter(child: Center(child: Text('Yüklenemedi: $e'))),
     );
   }
 }
@@ -1236,7 +1344,7 @@ class _PollGridItem extends ConsumerWidget {
         fit: StackFit.expand,
         children: [
           thumbnailUrl != null
-              ? Image.network(thumbnailUrl, fit: BoxFit.cover)
+              ? CachedNetworkImage(imageUrl: thumbnailUrl, fit: BoxFit.cover)
               : Container(color: AppTheme.pillBackground(context)),
           if (poll.pollType == 'ab' && highlightOptionId == null)
             Positioned(
@@ -1277,12 +1385,36 @@ class _PollGridItem extends ConsumerWidget {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                 decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.6),
+                  color: Colors.black.withValues(alpha: 0.5),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
                   'Sonuçlandı',
                   style: GoogleFonts.inter(fontSize: 9, color: Colors.white, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
+          // Anonim sway kilit logosu (sadece kullanici kendi profilindeyken gorunur)
+          if (poll.isAnonymous)
+            Positioned(
+              top: 4,
+              right: poll.isConcluded ? 72 : 4,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.5),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.lock_rounded, size: 10, color: Colors.white),
+                    const SizedBox(width: 3),
+                    Text(
+                      'Anonim',
+                      style: GoogleFonts.inter(fontSize: 9, color: Colors.white, fontWeight: FontWeight.bold),
+                    ),
+                  ],
                 ),
               ),
             ),

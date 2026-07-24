@@ -86,7 +86,12 @@ class _PollCreatePageState extends ConsumerState<PollCreatePage> {
 
     if (source == null) return;
 
-    final file = await _picker.pickImage(source: source, imageQuality: 85);
+    final file = await _picker.pickImage(
+      source: source,
+      imageQuality: 80,
+      maxWidth: 1920,
+      maxHeight: 1920,
+    );
     if (file == null) return;
 
     final croppedFile = await ImageCropper().cropImage(

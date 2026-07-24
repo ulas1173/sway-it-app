@@ -201,34 +201,46 @@ class _CategoryGrid extends ConsumerWidget {
     final feedAsync = ref.watch(homeFeedProvider(categoryId));
 
     return feedAsync.when(
+      skipLoadingOnRefresh: true,
+      skipLoadingOnReload: true,
       data: (polls) {
         final isEmpty = polls.isEmpty;
-        return RefreshIndicator(
-          color: AppTheme.primaryBrand,
-          backgroundColor: Theme.of(context).brightness == Brightness.dark
-              ? const Color(0xFF1C1C1E)
-              : Colors.white,
-          onRefresh: () async {
-            ref.invalidate(homeFeedProvider(categoryId));
-            // Yeni verinin gelmesini bekle
-            await ref.read(homeFeedProvider(categoryId).future);
-          },
-          child: isEmpty
-              ? LayoutBuilder(
-                  builder: (ctx, constraints) => SingleChildScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    child: SizedBox(
-                      height: constraints.maxHeight,
-                      child: Center(
-                        child: Text(
-                          'Bu kategoride henüz sway yok.',
-                          style: TextStyle(color: AppTheme.secondaryText(context)),
-                        ),
-                      ),
-                    ),
+        return CustomScrollView(
+          // BouncingScrollPhysics ensures the pull effect is rubber-banded like iOS
+          physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+          slivers: [
+            SwayRefreshControl(
+              onRefresh: () async {
+                ref.invalidate(homeFeedProvider(categoryId));
+                await ref.read(homeFeedProvider(categoryId).future);
+              },
+            ),
+            if (isEmpty)
+              SliverFillRemaining(
+                child: Center(
+                  child: Text(
+                    'Bu kategoride henüz sway yok.',
+                    style: TextStyle(color: AppTheme.secondaryText(context)),
                   ),
-                )
-              : PollGrid(polls: polls),
+                ),
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                sliver: SliverGrid(
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    mainAxisSpacing: 12,
+                    crossAxisSpacing: 12,
+                    childAspectRatio: 3 / 4,
+                  ),
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) => _GridPollCard(poll: polls[index]),
+                    childCount: polls.length,
+                  ),
+                ),
+              ),
+          ],
         );
       },
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -238,28 +250,34 @@ class _CategoryGrid extends ConsumerWidget {
 }
 
 class PollGrid extends StatelessWidget {
-  const PollGrid({super.key, required this.polls});
+  const PollGrid({super.key, required this.polls, this.onRefresh});
 
   final List<Poll> polls;
+  final Future<void> Function()? onRefresh;
 
   @override
   Widget build(BuildContext context) {
-    return GridView.builder(
-      // Kenardan eşit, düzenli bir nefes alanı için 16px padding
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-      // AlwaysScrollableScrollPhysics: liste kısa bile olsa RefreshIndicator'ı
-      // tetiklemek için yeterli drag mesafesi kaydedilsin.
-      physics: const AlwaysScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        // Geniş aralık yerine kompakt ama neşe'li bir yapı için 12px
-        mainAxisSpacing: 12,
-        crossAxisSpacing: 12,
-        // 3:4 oranı — dikey foto kartı standardı (Pinterest gibi)
-        childAspectRatio: 3 / 4,
-      ),
-      itemCount: polls.length,
-      itemBuilder: (context, index) => _GridPollCard(poll: polls[index]),
+    return CustomScrollView(
+      physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+      slivers: [
+        if (onRefresh != null)
+          SwayRefreshControl(onRefresh: onRefresh!),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          sliver: SliverGrid(
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              childAspectRatio: 3 / 4,
+            ),
+            delegate: SliverChildBuilderDelegate(
+              (context, index) => _GridPollCard(poll: polls[index]),
+              childCount: polls.length,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

@@ -140,12 +140,25 @@ class ProfileRepository {
   }
 
   /// "Açılan Oylamalar" sekmesi: kullanicinin olusturdugu swayler.
+  /// GUVENLIK / GIZLILIK: Baska bir kullanicinin profili goruntuleniyorsa
+  /// anonim swayler (`is_anonymous == true`) veritabanindan HIC CEKILMEZ.
+  /// Anonim swayleri sadece sahibi kendi profilinde gorebilir.
   Future<List<Poll>> getCreatedPolls(String userId) async {
-    final rows = await supabase
+    final currentUserId = supabase.auth.currentUser?.id;
+    final isOwnProfile = currentUserId != null && currentUserId == userId;
+
+    var query = supabase
         .from('polls')
         .select('*, poll_options(*)')
-        .eq('author_id', userId)
-        .order('created_at', ascending: false);
+        .eq('author_id', userId);
+
+    if (!isOwnProfile) {
+      // Başkasının profiliyse anonim olanları GİZLE
+      query = query.eq('is_anonymous', false);
+    }
+
+    final rows = await query.order('created_at', ascending: false);
+
     final polls = _parsePollsWithOptions(rows as List);
     final myFavorites = await _fetchMyFavorites(userId, polls.map((p) => p.id).toList());
     return polls.map((p) => p.copyWithFavorited(myFavorites.contains(p.id))).toList();

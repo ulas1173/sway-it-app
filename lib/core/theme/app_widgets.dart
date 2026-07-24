@@ -1,5 +1,6 @@
 import 'dart:ui';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -9,6 +10,39 @@ import '../../models/profile.dart';
 import '../profile/profile_providers.dart';
 import '../wallet/wallet_providers.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:flutter/cupertino.dart';
+
+/// Tüm uygulamada kullanılacak, markaya uygun (primaryBrand renkli)
+/// Instagram tarzı "aşağı iterek yenileme" (pull-to-refresh) sliver bileşeni.
+class SwayRefreshControl extends StatelessWidget {
+  const SwayRefreshControl({super.key, required this.onRefresh});
+
+  final Future<void> Function() onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    return CupertinoSliverRefreshControl(
+      onRefresh: onRefresh,
+      builder: (context, refreshState, pulledExtent, refreshTriggerPullDistance, refreshIndicatorExtent) {
+        final percentage = (pulledExtent / refreshTriggerPullDistance).clamp(0.0, 1.0);
+        return Container(
+          alignment: Alignment.bottomCenter,
+          padding: const EdgeInsets.only(bottom: 16),
+          child: refreshState == RefreshIndicatorMode.drag || refreshState == RefreshIndicatorMode.armed
+              ? CupertinoActivityIndicator.partiallyRevealed(
+                  progress: percentage,
+                  radius: 14,
+                  color: AppTheme.primaryBrand,
+                )
+              : const CupertinoActivityIndicator(
+                  radius: 14,
+                  color: AppTheme.primaryBrand,
+                ),
+        );
+      },
+    );
+  }
+}
 
 /// "Letterbox Blur" görsel widget'ı: WhatsApp Durum / Instagram Stories
 /// tarzında, farklı en-boy oranındaki fotoğrafları kırpmadan gösterir.
@@ -44,7 +78,7 @@ class BlurredFitImage extends StatelessWidget {
     // yol aciyordu. Tek ImageProvider paylasmak, ikisinin de ayni
     // ImageStream/cache girisini kullanmasini, dolayisiyla ikisinin de
     // birlikte basarili ya da birlikte hatali olmasini garanti eder.
-    final imageProvider = NetworkImage(url!);
+    final imageProvider = CachedNetworkImageProvider(url!);
 
     // Yükleme sırasında gösterilecek ortak widget (Shimmer yerine sade bir indicator)
     Widget buildLoading(BuildContext context) {
@@ -221,7 +255,6 @@ class CoinBalanceChip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final balanceAsync = ref.watch(walletBalanceProvider);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Center(
       child: FittedBox(
@@ -286,7 +319,7 @@ class UserAvatar extends ConsumerWidget {
     return CircleAvatar(
       radius: radius,
       backgroundColor: scheme.primary.withValues(alpha: 0.15),
-      backgroundImage: avatarUrl != null ? NetworkImage(avatarUrl) : null,
+      backgroundImage: avatarUrl != null ? CachedNetworkImageProvider(avatarUrl) : null,
       child: avatarUrl == null
           ? Icon(Icons.person, size: resolvedIconSize, color: scheme.primary)
           : null,

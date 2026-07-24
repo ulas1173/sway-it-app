@@ -307,7 +307,13 @@ class _PollResultsTab extends ConsumerWidget {
         // arama sonuclarindan da kesintisiz sway'lemeye baslanabiliyor.
         return Padding(
           padding: const EdgeInsets.only(top: 8),
-          child: PollGrid(polls: polls),
+          child: PollGrid(
+            polls: polls,
+            onRefresh: () async {
+              ref.invalidate(pollSearchResultsProvider);
+              await ref.read(pollSearchResultsProvider.future);
+            },
+          ),
         );
       },
       loading: () => const Center(child: CircularProgressIndicator()),

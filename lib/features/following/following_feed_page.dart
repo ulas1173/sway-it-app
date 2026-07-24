@@ -29,7 +29,13 @@ class FollowingFeedPage extends ConsumerWidget {
               ),
             );
           }
-          return PollGrid(polls: polls);
+          return PollGrid(
+            polls: polls,
+            onRefresh: () async {
+              ref.invalidate(followingFeedProvider);
+              await ref.read(followingFeedProvider.future);
+            },
+          );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Yüklenemedi: $e')),

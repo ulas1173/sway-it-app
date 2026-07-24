@@ -8,6 +8,8 @@ import 'core/theme/theme_mode_provider.dart';
 import 'features/auth/sign_in_page.dart';
 import 'features/home/home_page.dart';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
@@ -16,7 +18,14 @@ Future<void> main() async {
   // Çalıştırma talimatları için README.md > "Supabase Yapılandırması".
   await SupabaseService.initialize();
 
-  runApp(const ProviderScope(child: SwayItApp()));
+  final prefs = await SharedPreferences.getInstance();
+
+  runApp(ProviderScope(
+    overrides: [
+      sharedPreferencesProvider.overrideWithValue(prefs),
+    ],
+    child: const SwayItApp(),
+  ));
 }
 
 class SwayItApp extends ConsumerWidget {

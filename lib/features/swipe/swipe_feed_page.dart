@@ -7,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/polls/favorite_repository.dart';
 import '../../core/polls/home_feed_provider.dart';
+import '../../core/polls/poll_providers.dart';
 import '../../core/polls/swipe_feed_provider.dart';
 import '../../core/polls/vote_repository.dart';
 import '../../core/profile/profile_providers.dart';
@@ -131,10 +132,11 @@ class _SwipeFeedPageState extends ConsumerState<SwipeFeedPage> {
       ),
       body: followingOnly
           ? ref.watch(followingFeedProvider).when(
+                skipLoadingOnRefresh: true,
+                skipLoadingOnReload: true,
                 data: (polls) => _SwipeBody(
                   polls: polls,
-                  emptyMessage:
-                      'Yeni sway\'ler aranıyor...',
+                  emptyMessage: 'Yeni sway\'ler aranıyor...',
                   onRefresh: _refresh,
                 ),
                 loading: () => const Center(child: CircularProgressIndicator()),
@@ -142,6 +144,8 @@ class _SwipeFeedPageState extends ConsumerState<SwipeFeedPage> {
               )
           : categoryId == null
               ? ref.watch(swipeFeedProvider).when(
+                    skipLoadingOnRefresh: true,
+                    skipLoadingOnReload: true,
                     data: (polls) => _SwipeBody(polls: polls, onRefresh: _refresh),
                     loading: () => const Center(child: CircularProgressIndicator()),
                     error: (e, _) => Center(child: Text('Sway\'ler yüklenemedi: $e')),
@@ -174,81 +178,50 @@ class _SwipeBody extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // RefreshIndicator en dışta sarmalayıcı olarak duruyor.
-    // Swipe kartının yatay PanGesture'ı dikey pull gesture ile çakışmaz;
-    // Flutter, baskın yönü (dikey > 18px) tespit edince RefreshIndicator'ı,
-    // yatay baskınsa GestureDetector'ı devreye alır.
-    return RefreshIndicator(
-      color: AppTheme.primaryBrand,
-      backgroundColor: Theme.of(context).brightness == Brightness.dark
-          ? const Color(0xFF1C1C1E)
-          : Colors.white,
-      onRefresh: onRefresh,
-      // RefreshIndicator'ın kendi scroll bağlamı yok; çocuğuna iletilen
-      // ScrollNotification üzerinden çalışır. Boş durum için
-      // SingleChildScrollView + AlwaysScrollableScrollPhysics eklendi.
-      child: polls.isEmpty
-          ? LayoutBuilder(
-              builder: (ctx, constraints) => SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                child: SizedBox(
-                  height: constraints.maxHeight,
-                  child: _AutoRefreshEmptyState(
-                    onRefresh: () => onRefresh(),
-                    message: emptyMessage ?? 'Yeni sway\'ler aranıyor...',
-                  ),
-                ),
-              ),
-            )
-          : _SwipeDeck(
-              initialPolls: polls,
+    if (polls.isEmpty) {
+      return CustomScrollView(
+        physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+        slivers: [
+          SwayRefreshControl(onRefresh: onRefresh),
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: _AutoRefreshEmptyState(
               onRefresh: () => onRefresh(),
-              onVote: (poll, optionId) async {
-                final isOwnSway = poll.authorId == supabase.auth.currentUser?.id;
-                // P0001 guvenlik agi: oylanmis / sonuclanmis / kendi swayine oy API'si cagrilmaz.
-                if (poll.isVoted || poll.isConcluded || isOwnSway) return;
-                await ref.read(voteRepositoryProvider).castVote(pollId: poll.id, optionId: optionId);
-                // Profildeki "Swaylediklerim" sekmesi bu oy ile guncellensin (o sway
-                // henuz sonuclanmamis olsa bile bir sonraki ziyarette taze veri gelsin).
-                final userId = supabase.auth.currentUser?.id;
-                if (userId != null) {
-                  ref.invalidate(voteHistoryProvider(userId));
-                  ref.invalidate(favoritedPollsProvider(userId));
-                  ref.invalidate(createdPollsProvider(userId));
-                }
-                // KRITIK DUZELTME: pollResultsProvider (oy sayisi/yuzdesi) bu swaye
-                // ozel, autoDispose bir provider - eger bu sway baska bir sekmede
-                // (ornegin Profil > Favorilerim, IndexedStack sayesinde hep canli)
-                // zaten gorunuyorsa, oradaki onbellek gecersiz kilinmadan oy
-                // basariyla kaydedilse bile eski sayi/yuzde gosterilmeye devam eder.
-                ref.invalidate(pollResultsProvider(poll.id));
-                // KRITIK DUZELTME: SwayCoin bakiyesi walletBalanceProvider uzerinden
-                // Supabase Realtime (websocket) yayiniyla guncelleniyor; bu yayin
-                // veritabani islemine göre gecikmeli gelebilir ve kullanici bir
-                // sure eski bakiyeyi gormeye devam eder. Oy basariyla kaydedildiginde
-                // (odul trigger'i ayni transaction icinde calisip bakiyeyi zaten
-                // guncellemis olur) bakiyeyi burada da gecersiz kilarak, realtime
-                // yayini beklemeden taze deger cekilmesini garantiliyoruz.
-                ref.invalidate(walletBalanceProvider);
-              },
-              onUndo: (pollId) async {
-                await ref.read(voteRepositoryProvider).undoVote(pollId: pollId);
-                // Oy geri alindiginda da ayni sekilde sonuc istatistiklerini
-                // gecersiz kil - aksi halde geri alinan oy hala sayima dahilmis
-                // gibi gorunmeye devam edebilir.
-                ref.invalidate(pollResultsProvider(pollId));
-                final userId = supabase.auth.currentUser?.id;
-                if (userId != null) {
-                  ref.invalidate(voteHistoryProvider(userId));
-                  ref.invalidate(favoritedPollsProvider(userId));
-                  ref.invalidate(createdPollsProvider(userId));
-                }
-                // Geri alma da coin odulunu (-1) ters trigger ile aninda geri alir;
-                // ayni nedenle bakiyeyi burada da gecersiz kilip senkron gosteriyoruz.
-                ref.invalidate(walletBalanceProvider);
-              },
-              // Favori islemi _SwipeDeck icinde favoritedPollIdsProvider uzerinden yonetiliyor.
+              message: emptyMessage ?? 'Yeni sway\'ler aranıyor...',
             ),
+          ),
+        ],
+      );
+    }
+
+    return _SwipeDeck(
+      initialPolls: polls,
+      onRefresh: () => onRefresh(),
+      onVote: (poll, optionId) async {
+        final isOwnSway = poll.authorId == supabase.auth.currentUser?.id;
+        if (poll.isVoted || poll.isConcluded || isOwnSway) return;
+        await ref.read(voteRepositoryProvider).castVote(pollId: poll.id, optionId: optionId);
+        
+        final userId = supabase.auth.currentUser?.id;
+        if (userId != null) {
+          ref.invalidate(voteHistoryProvider(userId));
+          ref.invalidate(favoritedPollsProvider(userId));
+          ref.invalidate(createdPollsProvider(userId));
+        }
+        ref.invalidate(pollResultsProvider(poll.id));
+        ref.invalidate(walletBalanceProvider);
+      },
+      onUndo: (pollId) async {
+        await ref.read(voteRepositoryProvider).undoVote(pollId: pollId);
+        ref.invalidate(pollResultsProvider(pollId));
+        final userId = supabase.auth.currentUser?.id;
+        if (userId != null) {
+          ref.invalidate(voteHistoryProvider(userId));
+          ref.invalidate(favoritedPollsProvider(userId));
+          ref.invalidate(createdPollsProvider(userId));
+        }
+        ref.invalidate(walletBalanceProvider);
+      },
     );
   }
 }
@@ -523,6 +496,111 @@ class _SwipeDeckState extends ConsumerState<_SwipeDeck> with SingleTickerProvide
     }
   }
 
+  bool _isDeletingPoll = false;
+
+  /// Kendi sway'ini siler: onay diyalogu gosterir, kullanici onayli ise
+  /// soft-delete yapar ve ilgili feed provider'larini gecersiz kilar.
+  Future<void> _handleDeletePoll(Poll poll) async {
+    if (_isDeletingPoll) return;
+
+    // 1. Onay diyalogu
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppTheme.surfaceCard(context),
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          'Sway\'i Sil',
+          style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 17, color: AppTheme.primaryText(context)),
+        ),
+        content: Text(
+          'Bu sway\'i sildiğinizde geri alamazsınız, oylar ve yorumlar da kaybolur. Emin misiniz?',
+          style: GoogleFonts.inter(fontSize: 14, height: 1.5, color: AppTheme.secondaryText(context)),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(
+              'Vazgeç',
+              style: TextStyle(
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? Colors.white70
+                    : Colors.black54,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text('Sil', style: TextStyle(color: AppTheme.actionCoral)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    _isDeletingPoll = true;
+    try {
+      await ref.read(pollRepositoryProvider).deletePoll(poll.id);
+      if (!mounted) return;
+
+      // Diğer feed provider'larını güncelle (Home Feed grid, Profil vs.)
+      ref.invalidate(homeFeedProvider);
+      ref.invalidate(followingFeedProvider);
+      final userId = supabase.auth.currentUser?.id;
+      if (userId != null) {
+        ref.invalidate(createdPollsProvider(userId));
+        ref.invalidate(favoritedPollsProvider(userId));
+        ref.invalidate(voteHistoryProvider(userId));
+      }
+
+      final canPop = Navigator.of(context).canPop();
+
+      if (canPop) {
+        // Keşfet'ten veya alt bir sayfadan basılıp gelindiyse: geldiğimiz sayfaya geri dön!
+        Navigator.of(context).pop();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Sway silindi.', style: GoogleFonts.inter(fontSize: 14)),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        );
+        return;
+      }
+
+      // Ana Sway sekmesinde (canPop == false) isek:
+      // Kartı sağa animasyonla fırlatıp desteden temizle.
+      _flingAway(toRight: true);
+
+      // Fling animasyonu tamamlandıktan sonra (220ms) kartı desteden çıkar
+      Future.delayed(const Duration(milliseconds: 220), () {
+        if (!mounted) return;
+        setState(() {
+          _polls.removeWhere((p) => p.id == poll.id);
+          if (_index >= _polls.length && _index > 0) {
+            _index = _polls.length - 1;
+          }
+        });
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Sway silindi.', style: GoogleFonts.inter(fontSize: 14)),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Sway silinemedi: $e')));
+      }
+    } finally {
+      if (mounted) _isDeletingPoll = false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_index >= _polls.length) {
@@ -586,23 +664,24 @@ class _SwipeDeckState extends ConsumerState<_SwipeDeck> with SingleTickerProvide
                         // DIKKAT: IgnorePointer kullanmak KARTIN ICINDEKI
                         // diger butonlari (profil, favori) da bozdugu icin,
                         // sadece onPan event'lerini null yapiyoruz.
-                        GestureDetector(
+                         GestureDetector(
                           onPanUpdate: (poll.isVoted || poll.isConcluded || poll.authorId == supabase.auth.currentUser?.id) ? null : _onPanUpdate,
                           onPanEnd: (poll.isVoted || poll.isConcluded || poll.authorId == supabase.auth.currentUser?.id) ? null : _onPanEnd,
                           child: Transform.translate(
-                            offset: currentOffset,
-                            child: Transform.rotate(
-                              angle: angle,
-                              child: _PollCard(
-                                poll: poll,
-                                dragOffset: currentOffset,
-                                width: cardWidth,
-                                height: cardHeight,
-                                isDark: isDark,
-                              ),
-                            ),
-                          ),
-                        ),
+                             offset: currentOffset,
+                             child: Transform.rotate(
+                               angle: angle,
+                               child: _PollCard(
+                                 poll: poll,
+                                 dragOffset: currentOffset,
+                                 width: cardWidth,
+                                 height: cardHeight,
+                                 isDark: isDark,
+                                 onDelete: () => _handleDeletePoll(poll),
+                               ),
+                             ),
+                           ),
+                         ),
                       ],
                     );
                   },
@@ -843,6 +922,7 @@ class _PollCard extends ConsumerWidget {
     required this.width,
     required this.height,
     required this.isDark,
+    this.onDelete,
   });
 
   final Poll poll;
@@ -850,6 +930,8 @@ class _PollCard extends ConsumerWidget {
   final double width;
   final double height;
   final bool isDark;
+  /// Sadece kendi sway'i ise doldurulur; null ise menü gösterilmez.
+  final VoidCallback? onDelete;
 
   /// Avatar/kullanici adina dokununca yazarin profiline gidilebilir mi?
   /// Anonim swaylerde (yazar zaten gizli) ve test/seed amacli sistem
@@ -953,9 +1035,10 @@ class _PollCard extends ConsumerWidget {
 
   Widget _buildHeader(BuildContext context, WidgetRef ref, bool isDark) {
     final canOpenProfile = _canOpenAuthorProfile;
+    final isOwnSway = poll.authorId == supabase.auth.currentUser?.id;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+      padding: const EdgeInsets.fromLTRB(16, 14, 8, 10),
       child: Row(
         children: [
           GestureDetector(
@@ -989,7 +1072,7 @@ class _PollCard extends ConsumerWidget {
                       style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 14, color: isDark ? Colors.white : const Color(0xFF1C1C1E)),
                     ),
                   ),
-                  if (poll.authorId == supabase.auth.currentUser?.id) ...[
+                  if (isOwnSway) ...[
                     const SizedBox(width: 6),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -1019,7 +1102,71 @@ class _PollCard extends ConsumerWidget {
               formatRelativeTime(poll.createdAt),
               style: GoogleFonts.inter(fontSize: 12, color: isDark ? const Color(0xFF98989A) : const Color(0xFF8E8E93), fontWeight: FontWeight.w400),
             ),
+          // Sadece KENDI swayinde gosterilen uc nokta (silme) menusu.
+          // Baskasinin swayinde hic render edilmez (yer kaplamaz).
+          if (isOwnSway && onDelete != null) ...[
+            const SizedBox(width: 2),
+            SizedBox(
+              width: 32,
+              height: 32,
+              child: IconButton(
+                padding: EdgeInsets.zero,
+                icon: Icon(
+                  Icons.more_vert,
+                  size: 18,
+                  color: isDark ? const Color(0xFF98989A) : const Color(0xFF8E8E93),
+                ),
+                tooltip: 'Sway seçenekleri',
+                onPressed: () => _showDeleteSheet(context),
+              ),
+            ),
+          ],
         ],
+      ),
+    );
+  }
+
+  /// Kendi swayine ait alt sheet: tek secenek "Bu sway'i sil".
+  void _showDeleteSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppTheme.surfaceCard(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: Colors.grey.withValues(alpha: 0.35),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              ListTile(
+                leading: Icon(Icons.delete_outline_rounded, color: AppTheme.actionCoral),
+                title: Text(
+                  'Bu sway\'i sil',
+                  style: GoogleFonts.inter(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500,
+                    color: AppTheme.actionCoral,
+                  ),
+                ),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  onDelete?.call();
+                },
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

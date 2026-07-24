@@ -79,7 +79,12 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
 
     if (source == null) return;
 
-    final file = await _picker.pickImage(source: source, imageQuality: 90);
+    final file = await _picker.pickImage(
+      source: source,
+      imageQuality: 80,
+      maxWidth: 1920,
+      maxHeight: 1920,
+    );
     if (file == null || !mounted) return;
 
     final croppedFile = await ImageCropper().cropImage(

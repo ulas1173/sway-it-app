@@ -35,6 +35,7 @@ final homeFeedProvider = FutureProvider.family<List<Poll>, String?>((ref, catego
     rawRows = await supabase
         .from('polls')
         .select('*, poll_options(*)')
+        .isFilter('deleted_at', null)
         .order('created_at', ascending: false)
         .limit(50);
   } else {
@@ -42,6 +43,7 @@ final homeFeedProvider = FutureProvider.family<List<Poll>, String?>((ref, catego
         .from('polls')
         .select('*, poll_options(*)')
         .eq('category_id', categoryId)
+        .isFilter('deleted_at', null)
         .order('created_at', ascending: false)
         .limit(50);
   }
@@ -86,6 +88,7 @@ final followingFeedProvider = FutureProvider.autoDispose<List<Poll>>((ref) async
       .from('polls')
       .select('*, poll_options(*)')
       .inFilter('author_id', filteredFollowedIds)
+      .isFilter('deleted_at', null)
       .order('created_at', ascending: false)
       .limit(50);
 
