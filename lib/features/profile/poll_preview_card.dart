@@ -7,7 +7,10 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../core/polls/favorite_repository.dart';
 import '../../core/polls/home_feed_provider.dart';
 import '../../core/polls/poll_providers.dart';
+import '../../core/profile/block_repository.dart';
 import '../../core/profile/profile_providers.dart';
+import '../../core/polls/hidden_poll_repository.dart';
+import '../../core/polls/swipe_feed_provider.dart';
 import '../../core/supabase/supabase_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_widgets.dart';
@@ -135,35 +138,12 @@ class _PollPreviewCardState extends ConsumerState<PollPreviewCard> {
 
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppTheme.surfaceCard(context),
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          "Sway'i Sil",
-          style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 17, color: AppTheme.primaryText(context)),
-        ),
-        content: Text(
-          "Bu sway'i sildiğinizde geri alamazsınız, oylar ve yorumlar da kaybolur. Emin misiniz?",
-          style: GoogleFonts.inter(fontSize: 14, height: 1.5, color: AppTheme.secondaryText(context)),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(
-              'Vazgeç',
-              style: TextStyle(
-                color: Theme.of(context).brightness == Brightness.dark
-                    ? Colors.white70
-                    : Colors.black54,
-              ),
-            ),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text('Sil', style: TextStyle(color: AppTheme.actionCoral)),
-          ),
-        ],
+      builder: (ctx) => AppConfirmDialog(
+        icon: Icons.delete_outline,
+        title: 'Sway\'i Sil',
+        message: 'Bu sway\'i sildiğinizde geri alamazsınız, oylar ve yorumlar da kaybolur. Emin misiniz?',
+        confirmLabel: 'Sil',
+        accentColor: AppTheme.actionCoral,
       ),
     );
     if (confirmed != true || !mounted) return;
@@ -172,9 +152,6 @@ class _PollPreviewCardState extends ConsumerState<PollPreviewCard> {
     try {
       await ref.read(pollRepositoryProvider).deletePoll(_poll.id);
       if (!mounted) return;
-
-      // Onizleme sayfasini kapat
-      Navigator.of(context).pop();
 
       // Feed provider'larini gecersiz kil
       final userId = supabase.auth.currentUser?.id;
@@ -185,7 +162,13 @@ class _PollPreviewCardState extends ConsumerState<PollPreviewCard> {
       }
       ref.invalidate(homeFeedProvider);
 
-      ScaffoldMessenger.of(context).showSnackBar(
+      final navigator = Navigator.of(context);
+      final scaffoldMessenger = ScaffoldMessenger.of(context);
+
+      // Onizleme sayfasini kapat
+      navigator.pop();
+
+      scaffoldMessenger.showSnackBar(
         SnackBar(
           content: Text('Sway silindi.', style: GoogleFonts.inter(fontSize: 14)),
           behavior: SnackBarBehavior.floating,
@@ -202,6 +185,89 @@ class _PollPreviewCardState extends ConsumerState<PollPreviewCard> {
     }
   }
 
+  bool _isHidingPoll = false;
+
+  Future<void> _handleHidePoll() async {
+    if (_isHidingPoll) return;
+    _isHidingPoll = true;
+    try {
+      await ref.read(hiddenPollRepositoryProvider).hidePoll(_poll.id);
+      if (!mounted) return;
+      ref.invalidate(homeFeedProvider);
+      ref.invalidate(followingFeedProvider);
+      ref.invalidate(swipeFeedProvider);
+      final userId = supabase.auth.currentUser?.id;
+      if (userId != null) {
+        ref.invalidate(createdPollsProvider(userId));
+        ref.invalidate(favoritedPollsProvider(userId));
+        ref.invalidate(voteHistoryProvider(userId));
+      }
+      
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Sway gizlendi.')));
+    } finally {
+      if (mounted) _isHidingPoll = false;
+    }
+  }
+
+  bool _isBlockingUser = false;
+
+  Future<void> _handleBlockUser() async {
+    if (_isBlockingUser || _poll.authorUsername == null) return;
+
+    final navigator = Navigator.of(context);
+    final scaffoldMessenger = ScaffoldMessenger.of(context);
+
+    bool isBlocking = false;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setState) {
+          return AppConfirmDialog(
+            icon: Icons.block,
+            title: 'Kullanıcıyı Engelle',
+            message: '@${_poll.authorUsername} adlı kullanıcıyı engellemek istediğinize emin misiniz? Bu kullanıcının sway\'lerini bir daha görmeyeceksiniz ve o da sizinkileri göremeyecek.',
+            confirmLabel: 'Engelle',
+            accentColor: AppTheme.actionCoral,
+            isLoading: isBlocking,
+            onConfirm: () async {
+              setState(() => isBlocking = true);
+              try {
+                await ref.read(blockRepositoryProvider).block(_poll.authorId);
+                if (context.mounted) Navigator.of(ctx).pop(true);
+              } catch (e) {
+                setState(() => isBlocking = false);
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Engellenemedi: $e')));
+                }
+              }
+            },
+          );
+        },
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    _isBlockingUser = true;
+    try {
+      ref.invalidate(homeFeedProvider);
+      // Not invalidating swipeFeedProvider here since the user only mentioned homeFeedProvider for grid. 
+      // But invalidating it doesn't hurt.
+
+      navigator.pop();
+      scaffoldMessenger.showSnackBar(
+        SnackBar(
+          content: Text('Kullanıcı engellendi.', style: GoogleFonts.inter(fontSize: 14)),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      );
+    } finally {
+      if (mounted) _isBlockingUser = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -248,6 +314,12 @@ class _PollPreviewCardState extends ConsumerState<PollPreviewCard> {
                 poll: poll,
                 onDelete: poll.authorId == supabase.auth.currentUser?.id
                     ? _handleDeletePoll
+                    : null,
+                onBlock: poll.authorId != supabase.auth.currentUser?.id && poll.authorUsername != null
+                    ? _handleBlockUser
+                    : null,
+                onHide: poll.authorId != supabase.auth.currentUser?.id
+                    ? _handleHidePoll
                     : null,
               ),
               Padding(
@@ -355,12 +427,18 @@ class _PollPreviewCardState extends ConsumerState<PollPreviewCard> {
 /// adi + (kendi swayiyse) uc nokta silme menusu. Dokununca ilgili kisinin
 /// profiline gidilir.
 class _PollAuthorRow extends ConsumerWidget {
-  const _PollAuthorRow({required this.poll, this.onDelete});
+  const _PollAuthorRow({required this.poll, this.onDelete, this.onBlock, this.onHide});
 
   final Poll poll;
 
   /// Dolu ise bu satirda silme menusu gosterilir (sadece kendi swayleri icin).
   final VoidCallback? onDelete;
+  
+  /// Dolu ise bu satirda engelleme menusu gosterilir (baskasinin swayleri icin).
+  final VoidCallback? onBlock;
+
+  /// Dolu ise bu satirda gizleme menusu gosterilir (baskasinin swayleri icin).
+  final VoidCallback? onHide;
 
   void _openProfile(BuildContext context, WidgetRef ref) {
     if (poll.isAnonymous) return;
@@ -373,49 +451,7 @@ class _PollAuthorRow extends ConsumerWidget {
     );
   }
 
-  void _showDeleteSheet(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: AppTheme.surfaceCard(context),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 36,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 12),
-                decoration: BoxDecoration(
-                  color: Colors.grey.withValues(alpha: 0.35),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              ListTile(
-                leading: Icon(Icons.delete_outline_rounded, color: AppTheme.actionCoral),
-                title: Text(
-                  'Bu sway\'i sil',
-                  style: GoogleFonts.inter(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w500,
-                    color: AppTheme.actionCoral,
-                  ),
-                ),
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  onDelete?.call();
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  // Popup menuye gecildigi icin _showOptionsSheet kaldirildi.
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -513,21 +549,136 @@ class _PollAuthorRow extends ConsumerWidget {
                       ) ??
                       const SizedBox.shrink(),
             ),
-            // Sadece KENDI swayinde gosterilen uc nokta menusu.
-            // Baskasinin swayinde hic render edilmez (yer kaplamaz).
-            if (isOwnSway && onDelete != null)
+            if ((isOwnSway && onDelete != null) || (!isOwnSway && (onBlock != null || onHide != null)))
               SizedBox(
                 width: 32,
                 height: 32,
-                child: IconButton(
-                  padding: EdgeInsets.zero,
-                  icon: Icon(
-                    Icons.more_vert,
-                    size: 18,
-                    color: AppTheme.secondaryText(context),
+                child: Theme(
+                  data: Theme.of(context).copyWith(
+                    popupMenuTheme: PopupMenuThemeData(
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? AppTheme.darkCardElevated
+                          : Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        side: BorderSide(
+                          color: Theme.of(context).brightness == Brightness.dark
+                              ? Colors.white.withValues(alpha: 0.08)
+                              : Colors.black.withValues(alpha: 0.06),
+                          width: 1,
+                        ),
+                      ),
+                      elevation: 12,
+                      shadowColor: Colors.black.withValues(alpha: 0.25),
+                    ),
                   ),
-                  tooltip: 'Sway seçenekleri',
-                  onPressed: () => _showDeleteSheet(context),
+                  child: PopupMenuButton<String>(
+                    offset: const Offset(0, 40),
+                    constraints: const BoxConstraints(minWidth: 190),
+                    padding: EdgeInsets.zero,
+                    icon: Icon(
+                      Icons.more_vert,
+                      size: 18,
+                      color: AppTheme.secondaryText(context),
+                    ),
+                    tooltip: 'Sway seçenekleri',
+                    onSelected: (value) {
+                      if (value == 'delete') {
+                        onDelete?.call();
+                      } else if (value == 'block') {
+                        onBlock?.call();
+                      } else if (value == 'hide') {
+                        onHide?.call();
+                      }
+                    },
+                    itemBuilder: (context) => [
+                      if (isOwnSway)
+                        PopupMenuItem<String>(
+                          value: 'delete',
+                          height: 48,
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 30,
+                                height: 30,
+                                decoration: BoxDecoration(
+                                  color: AppTheme.actionCoral.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: const Icon(Icons.delete_outline, color: AppTheme.actionCoral, size: 17),
+                              ),
+                              const SizedBox(width: 12),
+                              Text(
+                                'Bu sway\'i sil',
+                                style: GoogleFonts.inter(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppTheme.actionCoral,
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      else ...[
+                        if (!poll.isAnonymous)
+                          PopupMenuItem<String>(
+                            value: 'block',
+                            height: 48,
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 30,
+                                  height: 30,
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.actionCoral.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: const Icon(Icons.block, color: AppTheme.actionCoral, size: 17),
+                                ),
+                                const SizedBox(width: 12),
+                                Text(
+                                  'Engelle',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppTheme.actionCoral,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        PopupMenuItem<String>(
+                          value: 'hide',
+                          height: 48,
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 30,
+                                height: 30,
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context).brightness == Brightness.dark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.06),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Icon(Icons.visibility_off_outlined, color: Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54, size: 17),
+                              ),
+                              const SizedBox(width: 12),
+                              Text(
+                                'Bu sway\'i gösterme',
+                                style: GoogleFonts.inter(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
               ),
           ],

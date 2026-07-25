@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../models/poll.dart';
 import '../../models/profile.dart';
+import '../polls/hidden_poll_repository.dart';
 import '../profile/block_repository.dart';
 import '../supabase/supabase_service.dart';
 
@@ -159,7 +160,11 @@ class ProfileRepository {
 
     final rows = await query.order('created_at', ascending: false);
 
-    final polls = _parsePollsWithOptions(rows as List);
+    var polls = _parsePollsWithOptions(rows as List);
+    
+    final hiddenPollIds = await HiddenPollRepository().getHiddenPollIds();
+    polls = polls.where((p) => !hiddenPollIds.contains(p.id)).toList();
+
     final myFavorites = await _fetchMyFavorites(userId, polls.map((p) => p.id).toList());
     return polls.map((p) => p.copyWithFavorited(myFavorites.contains(p.id))).toList();
   }
@@ -188,7 +193,9 @@ class ProfileRepository {
     var polls = _parsePollsWithOptions(pollRows as List);
     final authorIds = polls.map((p) => p.authorId);
     final blockedAuthors = await BlockRepository().getBlockedAuthors(authorIds);
-    polls = polls.where((p) => !blockedAuthors.contains(p.authorId)).toList();
+    final hiddenPollIds = await HiddenPollRepository().getHiddenPollIds();
+    
+    polls = polls.where((p) => !blockedAuthors.contains(p.authorId) && !hiddenPollIds.contains(p.id)).toList();
     
     // Veritabanindan gelen swayleri, poll_favorites tablosundaki siralama (pollIds)
     // ile ayni siraya (son favorilenen en uste) diziyoruz. IN sorgusu sirayi bozdugu icin.
@@ -239,7 +246,9 @@ class ProfileRepository {
     var polls = _parsePollsWithOptions(pollRows as List);
     final authorIds = polls.map((p) => p.authorId);
     final blockedAuthors = await BlockRepository().getBlockedAuthors(authorIds);
-    polls = polls.where((p) => !blockedAuthors.contains(p.authorId)).toList();
+    final hiddenPollIds = await HiddenPollRepository().getHiddenPollIds();
+    
+    polls = polls.where((p) => !blockedAuthors.contains(p.authorId) && !hiddenPollIds.contains(p.id)).toList();
 
     final myFavorites = await _fetchMyFavorites(userId, pollIds);
     final pollsById = {for (final p in polls) p.id: p};

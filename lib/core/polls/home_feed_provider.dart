@@ -4,6 +4,7 @@ import '../../models/poll.dart';
 import '../profile/block_repository.dart';
 import '../supabase/supabase_service.dart';
 import 'favorite_repository.dart';
+import 'hidden_poll_repository.dart';
 import 'swipe_feed_provider.dart';
 
 
@@ -48,14 +49,14 @@ final homeFeedProvider = FutureProvider.family<List<Poll>, String?>((ref, catego
         .limit(50);
   }
 
-  // rawRows'dan tum yazar ID'lerini topla
   final allAuthorIds = rawRows.cast<Map<String, dynamic>>().map((p) => p['author_id'] as String);
   final blockedIds = await ref.read(blockRepositoryProvider).getBlockedAuthors(allAuthorIds);
+  final hiddenPollIds = await ref.read(hiddenPollRepositoryProvider).getHiddenPollIds();
 
-  // Engellenen/engelleyen kullanicilarin anketlerini client-side haric tut
+  // Engellenen/engelleyen kullanicilarin anketlerini ve gizlenen anketleri client-side haric tut
   final pollRows = rawRows
       .cast<Map<String, dynamic>>()
-      .where((p) => !blockedIds.contains(p['author_id'] as String))
+      .where((p) => !blockedIds.contains(p['author_id'] as String) && !hiddenPollIds.contains(p['id'] as String))
       .toList();
 
   final authorIds = pollRows.map((p) => p['author_id'] as String).toSet().toList();
@@ -92,7 +93,12 @@ final followingFeedProvider = FutureProvider.autoDispose<List<Poll>>((ref) async
       .order('created_at', ascending: false)
       .limit(50);
 
-  final pollRows = (rows as List).cast<Map<String, dynamic>>();
+  final hiddenPollIds = await ref.read(hiddenPollRepositoryProvider).getHiddenPollIds();
+
+  final pollRows = (rows as List)
+      .cast<Map<String, dynamic>>()
+      .where((p) => !hiddenPollIds.contains(p['id'] as String))
+      .toList();
   final usernamesById = await fetchUsernames(filteredFollowedIds);
 
   final votedIds = await fetchMyVotedPollIds();

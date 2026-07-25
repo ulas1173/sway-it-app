@@ -9,7 +9,9 @@ import '../../core/polls/favorite_repository.dart';
 import '../../core/polls/home_feed_provider.dart';
 import '../../core/polls/poll_providers.dart';
 import '../../core/polls/swipe_feed_provider.dart';
+import '../../core/polls/hidden_poll_repository.dart';
 import '../../core/polls/vote_repository.dart';
+import '../../core/profile/block_repository.dart';
 import '../../core/profile/profile_providers.dart';
 import '../../core/supabase/supabase_service.dart';
 import '../../core/theme/app_theme.dart';
@@ -506,35 +508,12 @@ class _SwipeDeckState extends ConsumerState<_SwipeDeck> with SingleTickerProvide
     // 1. Onay diyalogu
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppTheme.surfaceCard(context),
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          'Sway\'i Sil',
-          style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 17, color: AppTheme.primaryText(context)),
-        ),
-        content: Text(
-          'Bu sway\'i sildiğinizde geri alamazsınız, oylar ve yorumlar da kaybolur. Emin misiniz?',
-          style: GoogleFonts.inter(fontSize: 14, height: 1.5, color: AppTheme.secondaryText(context)),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(
-              'Vazgeç',
-              style: TextStyle(
-                color: Theme.of(context).brightness == Brightness.dark
-                    ? Colors.white70
-                    : Colors.black54,
-              ),
-            ),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text('Sil', style: TextStyle(color: AppTheme.actionCoral)),
-          ),
-        ],
+      builder: (ctx) => AppConfirmDialog(
+        icon: Icons.delete_outline,
+        title: 'Sway\'i Sil',
+        message: 'Bu sway\'i sildiğinizde geri alamazsınız, oylar ve yorumlar da kaybolur. Emin misiniz?',
+        confirmLabel: 'Sil',
+        accentColor: AppTheme.actionCoral,
       ),
     );
     if (confirmed != true || !mounted) return;
@@ -554,12 +533,14 @@ class _SwipeDeckState extends ConsumerState<_SwipeDeck> with SingleTickerProvide
         ref.invalidate(voteHistoryProvider(userId));
       }
 
-      final canPop = Navigator.of(context).canPop();
+      final navigator = Navigator.of(context);
+      final scaffoldMessenger = ScaffoldMessenger.of(context);
+      final canPop = navigator.canPop();
 
       if (canPop) {
         // Keşfet'ten veya alt bir sayfadan basılıp gelindiyse: geldiğimiz sayfaya geri dön!
-        Navigator.of(context).pop();
-        ScaffoldMessenger.of(context).showSnackBar(
+        navigator.pop();
+        scaffoldMessenger.showSnackBar(
           SnackBar(
             content: Text('Sway silindi.', style: GoogleFonts.inter(fontSize: 14)),
             behavior: SnackBarBehavior.floating,
@@ -584,7 +565,7 @@ class _SwipeDeckState extends ConsumerState<_SwipeDeck> with SingleTickerProvide
         });
       });
 
-      ScaffoldMessenger.of(context).showSnackBar(
+      scaffoldMessenger.showSnackBar(
         SnackBar(
           content: Text('Sway silindi.', style: GoogleFonts.inter(fontSize: 14)),
           behavior: SnackBarBehavior.floating,
@@ -598,6 +579,142 @@ class _SwipeDeckState extends ConsumerState<_SwipeDeck> with SingleTickerProvide
       }
     } finally {
       if (mounted) _isDeletingPoll = false;
+    }
+  }
+
+  bool _isHidingPoll = false;
+
+  Future<void> _handleHidePoll(Poll poll) async {
+    if (_isHidingPoll) return;
+    _isHidingPoll = true;
+    try {
+      await ref.read(hiddenPollRepositoryProvider).hidePoll(poll.id);
+      if (!mounted) return;
+      ref.invalidate(homeFeedProvider);
+      ref.invalidate(followingFeedProvider);
+      ref.invalidate(swipeFeedProvider);
+      final userId = supabase.auth.currentUser?.id;
+      if (userId != null) {
+        ref.invalidate(createdPollsProvider(userId));
+        ref.invalidate(favoritedPollsProvider(userId));
+        ref.invalidate(voteHistoryProvider(userId));
+      }
+      
+      final canPop = Navigator.of(context).canPop();
+      if (canPop) {
+        Navigator.of(context).pop();
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Sway gizlendi.')));
+        return;
+      }
+
+      final pollIndex = _polls.indexWhere((p) => p.id == poll.id);
+      if (pollIndex != -1) {
+        setState(() {
+          _polls[pollIndex] = poll.copyWithVote(isVoted: true);
+        });
+        _flingAway(toRight: false);
+        Future.delayed(const Duration(milliseconds: 220), () {
+          if (!mounted) return;
+          setState(() {
+            _polls.removeWhere((p) => p.id == poll.id);
+            if (_index >= _polls.length && _index > 0) {
+              _index = _polls.length - 1;
+            }
+          });
+        });
+      }
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Sway gizlendi.')));
+    } finally {
+      if (mounted) _isHidingPoll = false;
+    }
+  }
+
+  bool _isBlockingUser = false;
+
+  Future<void> _handleBlockUser(Poll poll) async {
+    if (_isBlockingUser || poll.authorUsername == null) return;
+
+    final navigator = Navigator.of(context);
+    final scaffoldMessenger = ScaffoldMessenger.of(context);
+
+    bool isBlocking = false;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setState) {
+          return AppConfirmDialog(
+            icon: Icons.block,
+            title: 'Kullanıcıyı Engelle',
+            message: '@${poll.authorUsername} adlı kullanıcıyı engellemek istediğinize emin misiniz? Bu kullanıcının sway\'lerini bir daha görmeyeceksiniz ve o da sizinkileri göremeyecek.',
+            confirmLabel: 'Engelle',
+            accentColor: AppTheme.actionCoral,
+            isLoading: isBlocking,
+            onConfirm: () async {
+              setState(() => isBlocking = true);
+              try {
+                await ref.read(blockRepositoryProvider).block(poll.authorId);
+                if (context.mounted) Navigator.of(ctx).pop(true);
+              } catch (e) {
+                setState(() => isBlocking = false);
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Engellenemedi: $e')));
+                }
+              }
+            },
+          );
+        },
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    _isBlockingUser = true;
+    try {
+      ref.invalidate(homeFeedProvider);
+      ref.invalidate(followingFeedProvider);
+
+      final canPop = navigator.canPop();
+      if (canPop) {
+        navigator.pop();
+        scaffoldMessenger.showSnackBar(
+          SnackBar(
+            content: Text('Kullanıcı engellendi.', style: GoogleFonts.inter(fontSize: 14)),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        );
+        return;
+      }
+
+      // Fake vote so we can fling away without triggering the real vote API
+      final pollIndex = _polls.indexWhere((p) => p.id == poll.id);
+      if (pollIndex != -1) {
+        setState(() {
+          _polls[pollIndex] = poll.copyWithVote(isVoted: true);
+        });
+        _flingAway(toRight: false);
+
+        Future.delayed(const Duration(milliseconds: 220), () {
+          if (!mounted) return;
+          setState(() {
+            _polls.removeWhere((p) => p.authorId == poll.authorId);
+            if (_index >= _polls.length && _index > 0) {
+              _index = _polls.length - 1;
+            }
+          });
+        });
+      }
+
+      scaffoldMessenger.showSnackBar(
+        SnackBar(
+          content: Text('Kullanıcı engellendi.', style: GoogleFonts.inter(fontSize: 14)),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      );
+    } finally {
+      if (mounted) _isBlockingUser = false;
     }
   }
 
@@ -658,6 +775,9 @@ class _SwipeDeckState extends ConsumerState<_SwipeDeck> with SingleTickerProvide
                               width: cardWidth,
                               height: cardHeight,
                               isDark: isDark,
+                              onHide: nextPoll.authorId != supabase.auth.currentUser?.id
+                                  ? () => _handleHidePoll(nextPoll)
+                                  : null,
                             ),
                           ),
                         // "cansiz"/tepkisiz kalmasini) garanti ediyoruz.
@@ -677,7 +797,15 @@ class _SwipeDeckState extends ConsumerState<_SwipeDeck> with SingleTickerProvide
                                  width: cardWidth,
                                  height: cardHeight,
                                  isDark: isDark,
-                                 onDelete: () => _handleDeletePoll(poll),
+                                 onDelete: poll.authorId == supabase.auth.currentUser?.id
+                                     ? () => _handleDeletePoll(poll)
+                                     : null,
+                                 onBlock: poll.authorId != supabase.auth.currentUser?.id && poll.authorUsername != null
+                                     ? () => _handleBlockUser(poll)
+                                     : null,
+                                 onHide: poll.authorId != supabase.auth.currentUser?.id
+                                     ? () => _handleHidePoll(poll)
+                                     : null,
                                ),
                              ),
                            ),
@@ -923,6 +1051,8 @@ class _PollCard extends ConsumerWidget {
     required this.height,
     required this.isDark,
     this.onDelete,
+    this.onBlock,
+    this.onHide,
   });
 
   final Poll poll;
@@ -930,8 +1060,15 @@ class _PollCard extends ConsumerWidget {
   final double width;
   final double height;
   final bool isDark;
-  /// Sadece kendi sway'i ise doldurulur; null ise menü gösterilmez.
+  
+  /// Sadece kendi swayinde aktif
   final VoidCallback? onDelete;
+  
+  /// Sadece baskasinin swayinde aktif
+  final VoidCallback? onBlock;
+
+  /// Sadece baskasinin swayinde aktif
+  final VoidCallback? onHide;
 
   /// Avatar/kullanici adina dokununca yazarin profiline gidilebilir mi?
   /// Anonim swaylerde (yazar zaten gizli) ve test/seed amacli sistem
@@ -1002,32 +1139,6 @@ class _PollCard extends ConsumerWidget {
           IgnorePointer(
             child: Container(color: tintColor.withValues(alpha: tintOpacity)),
           ),
-          // Kullanici bu swaye oy verdiyse sag ustte "Swayledin" rozeti.
-          if (poll.isVoted)
-            Positioned(
-              top: 16,
-              right: 16,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(20),
-                  gradient: LinearGradient(
-                    colors: [
-                      AppTheme.primaryBrand.withValues(alpha: 0.9),
-                      const Color(0xFF8B5CF6).withValues(alpha: 0.9),
-                    ],
-                  ),
-                ),
-                child: Text(
-                  '✓ Swayledin',
-                  style: GoogleFonts.inter(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ),
         ],
       ),
     );
@@ -1040,6 +1151,7 @@ class _PollCard extends ConsumerWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 14, 8, 10),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -1095,29 +1207,162 @@ class _PollCard extends ConsumerWidget {
               ),
             ),
           ),
-          // Sag ustte Positioned "Swayledin" rozeti oldugundan, oylanmissa
-          // zaman damgasi gizlenir (cakisma olmasin).
-          if (!poll.isVoted)
-            Text(
-              formatRelativeTime(poll.createdAt),
-              style: GoogleFonts.inter(fontSize: 12, color: isDark ? const Color(0xFF98989A) : const Color(0xFF8E8E93), fontWeight: FontWeight.w400),
+          if (poll.isVoted) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                gradient: LinearGradient(
+                  colors: [
+                    AppTheme.primaryBrand.withValues(alpha: 0.9),
+                    const Color(0xFF8B5CF6).withValues(alpha: 0.9),
+                  ],
+                ),
+              ),
+              child: Text(
+                '✓ Swayledin',
+                style: GoogleFonts.inter(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
+              ),
             ),
-          // Sadece KENDI swayinde gosterilen uc nokta (silme) menusu.
-          // Baskasinin swayinde hic render edilmez (yer kaplamaz).
-          if (isOwnSway && onDelete != null) ...[
+            const SizedBox(width: 8),
+          ],
+          Text(
+            formatRelativeTime(poll.createdAt),
+            style: GoogleFonts.inter(fontSize: 12, color: isDark ? const Color(0xFF98989A) : const Color(0xFF8E8E93), fontWeight: FontWeight.w400),
+          ),
+          if ((isOwnSway && onDelete != null) || (!isOwnSway && (onBlock != null || onHide != null))) ...[
             const SizedBox(width: 2),
             SizedBox(
               width: 32,
               height: 32,
-              child: IconButton(
-                padding: EdgeInsets.zero,
-                icon: Icon(
-                  Icons.more_vert,
-                  size: 18,
-                  color: isDark ? const Color(0xFF98989A) : const Color(0xFF8E8E93),
+              child: Theme(
+                data: Theme.of(context).copyWith(
+                  popupMenuTheme: PopupMenuThemeData(
+                    color: isDark ? AppTheme.darkCardElevated : Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: BorderSide(
+                        color: isDark
+                            ? Colors.white.withValues(alpha: 0.08)
+                            : Colors.black.withValues(alpha: 0.06),
+                        width: 1,
+                      ),
+                    ),
+                    elevation: 12,
+                    shadowColor: Colors.black.withValues(alpha: 0.25),
+                  ),
                 ),
-                tooltip: 'Sway seçenekleri',
-                onPressed: () => _showDeleteSheet(context),
+                child: PopupMenuButton<String>(
+                  offset: const Offset(0, 40),
+                  constraints: const BoxConstraints(minWidth: 190),
+                  padding: EdgeInsets.zero,
+                  icon: Icon(
+                    Icons.more_vert,
+                    size: 18,
+                    color: isDark ? const Color(0xFF98989A) : const Color(0xFF8E8E93),
+                  ),
+                  tooltip: 'Sway seçenekleri',
+                  onSelected: (value) {
+                    if (value == 'delete') {
+                      onDelete?.call();
+                    } else if (value == 'block') {
+                      onBlock?.call();
+                    } else if (value == 'hide') {
+                      onHide?.call();
+                    }
+                  },
+                  itemBuilder: (context) => [
+                    if (isOwnSway)
+                      PopupMenuItem<String>(
+                        value: 'delete',
+                        height: 48,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 30,
+                              height: 30,
+                              decoration: BoxDecoration(
+                                color: AppTheme.actionCoral.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: const Icon(Icons.delete_outline, color: AppTheme.actionCoral, size: 17),
+                            ),
+                            const SizedBox(width: 12),
+                            Text(
+                              'Bu sway\'i sil',
+                              style: GoogleFonts.inter(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppTheme.actionCoral,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else ...[
+                      if (!poll.isAnonymous)
+                        PopupMenuItem<String>(
+                          value: 'block',
+                          height: 48,
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 30,
+                                height: 30,
+                                decoration: BoxDecoration(
+                                  color: AppTheme.actionCoral.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: const Icon(Icons.block, color: AppTheme.actionCoral, size: 17),
+                              ),
+                              const SizedBox(width: 12),
+                              Text(
+                                'Engelle',
+                                style: GoogleFonts.inter(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppTheme.actionCoral,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      PopupMenuItem<String>(
+                        value: 'hide',
+                        height: 48,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 30,
+                              height: 30,
+                              decoration: BoxDecoration(
+                                color: isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.06),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Icon(Icons.visibility_off_outlined, color: isDark ? Colors.white70 : Colors.black54, size: 17),
+                            ),
+                            const SizedBox(width: 12),
+                            Text(
+                              'Bu sway\'i gösterme',
+                              style: GoogleFonts.inter(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w600,
+                                color: isDark ? Colors.white70 : Colors.black54,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
           ],
@@ -1126,50 +1371,7 @@ class _PollCard extends ConsumerWidget {
     );
   }
 
-  /// Kendi swayine ait alt sheet: tek secenek "Bu sway'i sil".
-  void _showDeleteSheet(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: AppTheme.surfaceCard(context),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 36,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 12),
-                decoration: BoxDecoration(
-                  color: Colors.grey.withValues(alpha: 0.35),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              ListTile(
-                leading: Icon(Icons.delete_outline_rounded, color: AppTheme.actionCoral),
-                title: Text(
-                  'Bu sway\'i sil',
-                  style: GoogleFonts.inter(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w500,
-                    color: AppTheme.actionCoral,
-                  ),
-                ),
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  onDelete?.call();
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  // Popup menuye gecildigi icin _showOptionsSheet kaldirildi.
 
   Widget _buildAbImages(bool isDark) {
     return Stack(

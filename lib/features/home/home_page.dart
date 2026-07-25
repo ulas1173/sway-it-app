@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -119,8 +120,10 @@ class _BottomNavArea extends ConsumerWidget {
             child: LayoutBuilder(
               builder: (layoutContext, constraints) {
                 final w = constraints.maxWidth;
+                if (w <= 0) return const SizedBox.shrink();
+                
                 const centerGap = 80.0; 
-                final itemWidth = (w - centerGap) / 4;
+                final itemWidth = math.max(0.0, (w - centerGap) / 4);
 
                 double getLeftForIndex(int i) {
                   if (i == 0) return 0;

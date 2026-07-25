@@ -16,6 +16,7 @@ import '../../core/polls/home_feed_provider.dart';
 import '../../core/polls/swipe_feed_provider.dart';
 import '../preferences/category_preferences_page.dart';
 import 'blocked_users_page.dart';
+import 'hidden_polls_page.dart';
 import 'edit_profile_page.dart';
 import 'follow_list_page.dart';
 import 'poll_preview_card.dart';
@@ -82,6 +83,10 @@ class ProfilePage extends ConsumerWidget {
                         Navigator.of(context).push(
                           MaterialPageRoute(builder: (_) => const BlockedUsersPage()),
                         );
+                      case _OwnProfileAction.hiddenPolls:
+                        Navigator.of(context).push(
+                          MaterialPageRoute(builder: (_) => const HiddenPollsPage()),
+                        );
                       case _OwnProfileAction.signOut:
                         ref.read(authRepositoryProvider).signOut();
                     }
@@ -105,6 +110,17 @@ class ProfilePage extends ConsumerWidget {
                           Icon(Icons.block, size: 18, color: AppTheme.primaryText(context)),
                           const SizedBox(width: 12),
                           Text('Engellenenler',
+                              style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w500, color: AppTheme.primaryText(context))),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: _OwnProfileAction.hiddenPolls,
+                      child: Row(
+                        children: [
+                          Icon(Icons.visibility_off_outlined, size: 18, color: AppTheme.primaryText(context)),
+                          const SizedBox(width: 12),
+                          Text('Gizlenen Swayler',
                               style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w500, color: AppTheme.primaryText(context))),
                         ],
                       ),
@@ -198,7 +214,7 @@ class ProfilePage extends ConsumerWidget {
 // ---------------------------------------------------------------------------
 // Menü enum'lari
 // ---------------------------------------------------------------------------
-enum _OwnProfileAction { interests, hideFavorites, blocked, signOut }
+enum _OwnProfileAction { interests, hiddenPolls, hideFavorites, blocked, signOut }
 enum _OtherProfileAction { block }
 
 // ---------------------------------------------------------------------------
