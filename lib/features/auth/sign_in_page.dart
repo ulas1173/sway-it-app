@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/auth/auth_providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_widgets.dart';
+import 'auth_ui.dart';
 import 'sign_up_page.dart';
 
+/// Giriş sayfası - Tema duyarlı, Glassmorphism kart ve kademeli giriş animasyonları.
 class SignInPage extends ConsumerStatefulWidget {
   const SignInPage({super.key});
 
@@ -14,7 +17,7 @@ class SignInPage extends ConsumerStatefulWidget {
   ConsumerState<SignInPage> createState() => _SignInPageState();
 }
 
-class _SignInPageState extends ConsumerState<SignInPage> {
+class _SignInPageState extends ConsumerState<SignInPage> with SingleTickerProviderStateMixin {
   final _formKey = GlobalKey<FormState>();
   final _identifierController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -22,15 +25,46 @@ class _SignInPageState extends ConsumerState<SignInPage> {
   bool _obscurePassword = true;
   String? _errorMessage;
 
+  late final AnimationController _animController;
+  late final Animation<double> _splashOverlayOpacity;
+  late final Animation<double> _logoSize;
+  late final Animation<double> _logoTranslateY;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _animController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2400),
+    );
+
+    _splashOverlayOpacity = Tween<double>(begin: 1.0, end: 0.0).animate(
+      CurvedAnimation(parent: _animController, curve: const Interval(0.15, 0.45, curve: Curves.easeInOut)),
+    );
+    _logoSize = Tween<double>(begin: 96.0, end: 80.0).animate(
+      CurvedAnimation(parent: _animController, curve: const Interval(0.15, 0.55, curve: Curves.easeInOutCubic)),
+    );
+    _logoTranslateY = Tween<double>(begin: 1.0, end: 0.0).animate(
+      CurvedAnimation(parent: _animController, curve: const Interval(0.15, 0.55, curve: Curves.easeInOutCubic)),
+    );
+
+    _animController.forward();
+  }
+
   @override
   void dispose() {
+    _animController.dispose();
     _identifierController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
 
   Future<void> _handleSignIn() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (!_formKey.currentState!.validate()) {
+      HapticFeedback.mediumImpact();
+      return;
+    }
 
     setState(() {
       _isLoading = true;
@@ -43,9 +77,10 @@ class _SignInPageState extends ConsumerState<SignInPage> {
             password: _passwordController.text,
           );
     } catch (e) {
-      // Kasitli olarak genel bir mesaj: kullanici adi bulunamadi mi, sifre mi
-      // yanlis - ayrimini disariya sizdirmiyoruz (enumeration onlemi).
-      if (mounted) setState(() => _errorMessage = 'E-posta/kullanıcı adı veya şifre hatalı.');
+      HapticFeedback.mediumImpact();
+      if (mounted) {
+        setState(() => _errorMessage = 'E-posta/kullanıcı adı veya şifre hatalı.');
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -53,195 +88,221 @@ class _SignInPageState extends ConsumerState<SignInPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppTheme.slate900,
-      body: Stack(
-        children: [
-          // Arka planda yumusak renkli "bloom"lar - duz gradient yerine
-          // daha az sablon hisi veren, markaya ozgu bir derinlik.
-          Positioned(
-            top: -80,
-            left: -60,
-            child: _blob(AppTheme.primaryBrand, 260),
-          ),
-          Positioned(
-            bottom: -100,
-            right: -80,
-            child: _blob(AppTheme.skyBlue, 320),
-          ),
-          SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(28),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 400),
-                  child: Form(
-                    key: _formKey,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const SwayLogo(size: 92),
-                        const SizedBox(height: 28),
-                        Text(
-                          'SwayIt',
-                          style: GoogleFonts.baloo2(
-                            fontSize: 40,
-                            fontWeight: FontWeight.w800,
-                            color: Colors.white,
-                            letterSpacing: .5,
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    const delayOffset = 700;
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+      child: Scaffold(
+        backgroundColor: isDark ? AppTheme.slate900 : Colors.white,
+        body: AuthBackground(
+          child: Stack(
+            children: [
+              AnimatedBuilder(
+                animation: _splashOverlayOpacity,
+                builder: (context, child) {
+                  if (_splashOverlayOpacity.value == 0) return const SizedBox.shrink();
+                  return Container(
+                    color: const Color(0xFF151C2C).withValues(alpha: _splashOverlayOpacity.value),
+                  );
+                },
+              ),
+              SafeArea(
+                child: CustomScrollView(
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: Column(
+                        children: [
+                          const SizedBox(height: 60),
+                          AnimatedBuilder(
+                            animation: _animController,
+                            builder: (context, child) {
+                              final screenHeight = MediaQuery.of(context).size.height;
+                              final topPadding = MediaQuery.of(context).padding.top;
+                              final targetCenterY = topPadding + 60 + 40; // 60 is SizedBox, 40 is half of 80px logo
+                              final dy = (screenHeight / 2) - targetCenterY;
+                              
+                              return Transform.translate(
+                                offset: Offset(0, dy * _logoTranslateY.value),
+                                child: SwayLogo(size: _logoSize.value),
+                              );
+                            },
                           ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Kaydır, karar ver, Sway et.',
-                          style: GoogleFonts.inter(color: Colors.white60, fontSize: 13),
-                        ),
-                        const SizedBox(height: 32),
-                        Container(
-                          padding: const EdgeInsets.all(20),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF1E293B),
-                            borderRadius: BorderRadius.circular(22),
-                            border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+                          const SizedBox(height: 20),
+                          StaggeredEntrance(
+                            controller: _animController,
+                            delay: Duration(milliseconds: delayOffset),
+                            child: Column(
+                              children: [
+                                Text(
+                                  'SwayIt',
+                                  textAlign: TextAlign.center,
+                                  style: GoogleFonts.baloo2(
+                                    fontSize: 38,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppTheme.primaryText(context),
+                                    height: 1.0,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  'Kaydır. Karar ver.',
+                                  textAlign: TextAlign.center,
+                                  style: GoogleFonts.inter(
+                                    fontSize: 14.5,
+                                    color: AppTheme.secondaryText(context),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                          child: Column(
-                            children: [
-                              TextFormField(
-                                controller: _identifierController,
-                                style: const TextStyle(color: Colors.white),
-                                decoration: _fieldDecoration(
-                                  'E-posta veya kullanıcı adı',
-                                  icon: Icons.alternate_email,
-                                ),
-                                validator: (v) =>
-                                    (v == null || v.trim().isEmpty) ? 'Bu alan gerekli' : null,
-                              ),
-                              const SizedBox(height: 18),
-                              TextFormField(
-                                controller: _passwordController,
-                                style: const TextStyle(color: Colors.white),
-                                obscureText: _obscurePassword,
-                                decoration: _fieldDecoration(
-                                  'Şifre',
-                                  icon: Icons.lock_outline,
-                                  suffix: IconButton(
-                                    icon: Icon(
-                                      _obscurePassword
-                                          ? Icons.visibility_outlined
-                                          : Icons.visibility_off_outlined,
-                                      color: Colors.white54,
-                                      size: 20,
-                                    ),
-                                    onPressed: () =>
-                                        setState(() => _obscurePassword = !_obscurePassword),
-                                  ),
-                                ),
-                                validator: (v) =>
-                                    (v == null || v.isEmpty) ? 'Şifre gerekli' : null,
-                              ),
-                              const SizedBox(height: 26),
-                              if (_errorMessage != null)
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 16),
-                                  child: Text(
-                                    _errorMessage!,
-                                    style: const TextStyle(color: Colors.yellowAccent, fontSize: 13),
-                                  ),
-                                ),
-                              SizedBox(
-                                width: double.infinity,
-                                height: 50,
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(26),
-                                    gradient: const LinearGradient(
-                                      colors: [AppTheme.primaryBrand, AppTheme.skyBlue],
-                                    ),
-                                  ),
-                                  child: Material(
-                                    color: Colors.transparent,
-                                    child: InkWell(
-                                      borderRadius: BorderRadius.circular(26),
-                                      onTap: _isLoading ? null : _handleSignIn,
-                                      child: Center(
-                                        child: _isLoading
-                                            ? const SizedBox(
-                                                height: 20,
-                                                width: 20,
-                                                child: CircularProgressIndicator(
-                                                    strokeWidth: 2, color: Colors.white),
-                                              )
-                                            : Text(
-                                                'Giriş Yap',
-                                                style: GoogleFonts.inter(
-                                                  color: Colors.white,
-                                                  fontWeight: FontWeight.w700,
-                                                  fontSize: 15,
+                        ],
+                      ),
+                    ),
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 420),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                // ---- Glassmorphism Form Kartı ----
+                                StaggeredEntrance(
+                                  controller: _animController,
+                                  delay: Duration(milliseconds: 200 + delayOffset),
+                                  child: AuthGlassCard(
+                                    child: Form(
+                                      key: _formKey,
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                                        children: [
+                                          TextFormField(
+                                            controller: _identifierController,
+                                            style: TextStyle(color: AppTheme.primaryText(context), fontSize: 14.5),
+                                            textInputAction: TextInputAction.next,
+                                            autofillHints: const [AutofillHints.username, AutofillHints.email],
+                                            decoration: authFieldDecoration(
+                                              context,
+                                              'E-posta veya kullanıcı adı',
+                                              icon: Icons.alternate_email_rounded,
+                                            ),
+                                            validator: (v) =>
+                                                (v == null || v.trim().isEmpty) ? 'Bu alan gerekli' : null,
+                                          ),
+                                          const SizedBox(height: 14),
+                                          TextFormField(
+                                            controller: _passwordController,
+                                            style: TextStyle(color: AppTheme.primaryText(context), fontSize: 14.5),
+                                            obscureText: _obscurePassword,
+                                            textInputAction: TextInputAction.done,
+                                            autofillHints: const [AutofillHints.password],
+                                            onFieldSubmitted: (_) => _handleSignIn(),
+                                            decoration: authFieldDecoration(
+                                              context,
+                                              'Şifre',
+                                              icon: Icons.lock_outline_rounded,
+                                              suffix: IconButton(
+                                                splashRadius: 20,
+                                                icon: Icon(
+                                                  _obscurePassword
+                                                      ? Icons.visibility_outlined
+                                                      : Icons.visibility_off_outlined,
+                                                  color: AppTheme.secondaryText(context),
+                                                  size: 20,
                                                 ),
+                                                onPressed: () =>
+                                                    setState(() => _obscurePassword = !_obscurePassword),
                                               ),
+                                            ),
+                                            validator: (v) =>
+                                                (v == null || v.isEmpty) ? 'Şifre gerekli' : null,
+                                          ),
+
+                                          // Hata Mesajı
+                                          AnimatedSize(
+                                            duration: const Duration(milliseconds: 250),
+                                            curve: Curves.easeOutCubic,
+                                            alignment: Alignment.topCenter,
+                                            child: _errorMessage == null
+                                                ? const SizedBox.shrink()
+                                                : Padding(
+                                                    padding: const EdgeInsets.only(top: 16),
+                                                    child: AuthErrorBanner(message: _errorMessage!),
+                                                  ),
+                                          ),
+
+                                          const SizedBox(height: 28),
+
+                                          AuthGradientButton(
+                                            label: 'Giriş Yap',
+                                            isLoading: _isLoading,
+                                            onPressed: _handleSignIn,
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   ),
                                 ),
-                              ),
-                            ],
+                                const SizedBox(height: 24),
+
+                                // ---- Kayit ol linki ----
+                                StaggeredEntrance(
+                                  controller: _animController,
+                                  delay: Duration(milliseconds: 400 + delayOffset),
+                                  child: Center(
+                                    child: TextButton(
+                                      onPressed: () {
+                                        HapticFeedback.selectionClick();
+                                        Navigator.of(context).push(
+                                          PageRouteBuilder(
+                                            pageBuilder: (context, animation, secondaryAnimation) => const SignUpPage(),
+                                            transitionsBuilder: (context, animation, secondaryAnimation, child) {
+                                              final fade = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
+                                              return FadeTransition(opacity: fade, child: child);
+                                            },
+                                            transitionDuration: const Duration(milliseconds: 500),
+                                          ),
+                                        );
+                                      },
+                                      child: Text.rich(
+                                        TextSpan(
+                                          text: 'Hesabın yok mu? ',
+                                          style: GoogleFonts.inter(
+                                            color: AppTheme.secondaryText(context),
+                                            fontSize: 14.5,
+                                          ),
+                                          children: [
+                                            TextSpan(
+                                              text: 'Kayıt ol',
+                                              style: GoogleFonts.inter(
+                                                color: AppTheme.skyBlue,
+                                                fontSize: 14.5,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 20),
-                        TextButton(
-                          onPressed: () => Navigator.of(context).push(
-                            MaterialPageRoute(builder: (_) => const SignUpPage()),
-                          ),
-                          child: Text(
-                            'Hesabın yok mu? Kayıt ol',
-                            style: GoogleFonts.inter(color: Colors.white70, fontSize: 13),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ),
-            ),
+            ],
           ),
-        ],
-      ),
-    );
-  }
-
-
-
-  Widget _blob(Color color, double size) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: RadialGradient(
-            colors: [color.withValues(alpha: 0.35), color.withValues(alpha: 0)]),
-      ),
-    );
-  }
-
-  InputDecoration _fieldDecoration(String label, {required IconData icon, Widget? suffix}) {
-    return InputDecoration(
-      labelText: label,
-      labelStyle: const TextStyle(color: Colors.white54, fontSize: 13),
-      prefixIcon: Icon(icon, color: Colors.white54, size: 20),
-      suffixIcon: suffix,
-      filled: true,
-      fillColor: Colors.white.withValues(alpha: 0.04),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide.none,
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
-      ),
-      focusedBorder: const OutlineInputBorder(
-        borderRadius: BorderRadius.all(Radius.circular(14)),
-        borderSide: BorderSide(color: AppTheme.primaryBrand, width: 1.5),
+        ),
       ),
     );
   }

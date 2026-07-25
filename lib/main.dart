@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/auth/auth_providers.dart';
 import 'core/supabase/supabase_service.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/app_widgets.dart';
 import 'core/theme/theme_mode_provider.dart';
 import 'features/auth/sign_in_page.dart';
 import 'features/home/home_page.dart';
@@ -59,10 +60,24 @@ class AuthGate extends ConsumerWidget {
         final isSignedIn = state.session != null;
         return isSignedIn ? const HomePage() : const SignInPage();
       },
-      loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
+      loading: () => const _BrandedSplash(),
       error: (error, _) => Scaffold(
         body: Center(child: Text('Bir hata oluştu: $error')),
       ),
+    );
+  }
+}
+
+/// Native splash ile birebir aynı görünüm: oturum kontrolü yapılan kısa
+/// anda gösterilir, böylece native splash -> Flutter geçişi fark edilmez.
+class _BrandedSplash extends StatelessWidget {
+  const _BrandedSplash();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      backgroundColor: Color(0xFF151C2C),
+      body: Center(child: SwayLogo(size: 96)),
     );
   }
 }
