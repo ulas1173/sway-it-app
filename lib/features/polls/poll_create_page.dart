@@ -86,9 +86,12 @@ class _PollCreatePageState extends ConsumerState<PollCreatePage> {
 
     if (source == null) return;
 
+    // imageQuality: 100 — ImageService.compress() kendi kalite/format
+    // parametrelerini uyguluyor; burada ek JPEG encode’u çifte sıkıştırma
+    // yapar ve kaliteyi gereksiz yüre düşürür.
     final file = await _picker.pickImage(
       source: source,
-      imageQuality: 80,
+      imageQuality: 100,
       maxWidth: 1920,
       maxHeight: 1920,
     );
@@ -111,7 +114,8 @@ class _PollCreatePageState extends ConsumerState<PollCreatePage> {
     );
 
     if (croppedFile != null && mounted) {
-      setState(() => onPicked(XFile(croppedFile.path)));
+      setState(() =>
+          onPicked(XFile(croppedFile.path)));
     }
   }
 

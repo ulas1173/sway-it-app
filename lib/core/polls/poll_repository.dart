@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../media/image_service.dart';
 import '../supabase/supabase_service.dart';
 
 class PollRepository {
@@ -118,20 +119,34 @@ class PollRepository {
   }
 
 
+  /// Bir seçeneğin görselini sıkıştırıp 'poll-media' bucket'ına yükler.
+  ///
+  /// Pipeline:
+  ///   1. ImageService.compress() → WebP %82 (fallback JPEG %85)
+  ///   2. Sıkıştırılmış bytes Supabase Storage'a yüklenir
+  ///   3. Public URL döner
+  ///
+  /// Çifte sıkıştırma ve küçük dosya senaryoları ImageService tarafından
+  /// otomatik olarak ele alınır (orijinal geçirilir).
   Future<String> _uploadOptionImage(
     String userId,
     String pollId,
     String fileTag,
     XFile file,
   ) async {
-    final Uint8List bytes = await file.readAsBytes();
-    final extension = _extensionFromFileName(file.name);
-    final storagePath = '$userId/$pollId/$fileTag.$extension';
+    // Sıkıştır: WebP > JPEG > orijinal (otomatik fallback)
+    final result = await ImageService.compress(file);
+
+    // Storage path: uzantı sıkıştırma sonucuna göre belirlenir (.webp / .jpg)
+    final storagePath = '$userId/$pollId/$fileTag.${result.extension}';
 
     await _client.storage.from('poll-media').uploadBinary(
           storagePath,
-          bytes,
-          fileOptions: const FileOptions(upsert: true),
+          result.bytes,
+          fileOptions: FileOptions(
+            upsert: true,
+            contentType: result.mimeType,
+          ),
         );
 
     return _client.storage.from('poll-media').getPublicUrl(storagePath);
@@ -207,10 +222,5 @@ class PollRepository {
     }
   }
 
-  String _extensionFromFileName(String fileName) {
-    final parts = fileName.split('.');
-    if (parts.length < 2) return 'jpg';
-    return parts.last.toLowerCase();
-  }
 }
 

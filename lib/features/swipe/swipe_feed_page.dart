@@ -10,6 +10,7 @@ import '../../core/polls/home_feed_provider.dart';
 import '../../core/polls/poll_providers.dart';
 import '../../core/polls/swipe_feed_provider.dart';
 import '../../core/polls/hidden_poll_repository.dart';
+import '../../core/polls/skip_repository.dart';
 import '../../core/polls/vote_repository.dart';
 import '../../core/profile/block_repository.dart';
 import '../../core/profile/profile_providers.dart';
@@ -224,6 +225,11 @@ class _SwipeBody extends ConsumerWidget {
         }
         ref.invalidate(walletBalanceProvider);
       },
+      // Kullanıcı bir anketi yukarı kaydırarak pas geçtiğinde kaydedilir.
+      // Fire-and-forget: UI bloklanmaz, ağ hatası tolere edilir.
+      onSkip: (pollId) async {
+        await ref.read(skipRepositoryProvider).skipPoll(pollId);
+      },
     );
   }
 }
@@ -233,12 +239,15 @@ class _SwipeDeck extends ConsumerStatefulWidget {
     required this.initialPolls,
     required this.onVote,
     required this.onUndo,
+    required this.onSkip,
     required this.onRefresh,
   });
 
   final List<Poll> initialPolls;
   final Future<void> Function(Poll poll, String optionId) onVote;
   final Future<void> Function(String pollId) onUndo;
+  /// Kullanıcı bir anketi yukarı kaydırarak pas geçtiğinde çağrılır.
+  final Future<void> Function(String pollId) onSkip;
   final Future<void> Function() onRefresh;
 
   @override
@@ -246,12 +255,18 @@ class _SwipeDeck extends ConsumerStatefulWidget {
 }
 
 /// Geri Al yiginindaki tek bir kayit: hangi sway ne yone (A/B ya da
-/// Evet/Hayır) oylanmıştı.
+/// Evet/Hayır) oylanmıştı ya da pas mı geçilmişti.
 class _VoteHistoryEntry {
-  const _VoteHistoryEntry({required this.poll, required this.wasRight});
+  const _VoteHistoryEntry({
+    required this.poll,
+    required this.wasRight,
+    this.wasSkipped = false,
+  });
 
   final Poll poll;
   final bool wasRight;
+  /// true ise oy verilmedi, kart yukarı kaydırılarak pas geçildi.
+  final bool wasSkipped;
 }
 
 class _SwipeDeckState extends ConsumerState<_SwipeDeck> with SingleTickerProviderStateMixin {
@@ -266,7 +281,13 @@ class _SwipeDeckState extends ConsumerState<_SwipeDeck> with SingleTickerProvide
     ..addStatusListener((status) {
       if (status != AnimationStatus.completed) return;
       if (_isFlingingAway) {
-        _completeSwipe();
+        // Skip mi yoksa oy mu tamamlanıyor?
+        if (_pendingSkip) {
+          _pendingSkip = false;
+          _completeSkip();
+        } else {
+          _completeSwipe();
+        }
       } else {
         setState(() {
           _dragOffset = Offset.zero;
@@ -280,6 +301,15 @@ class _SwipeDeckState extends ConsumerState<_SwipeDeck> with SingleTickerProvide
   bool _isAnimatingPosition = false;
   bool _pendingIsRight = false;
 
+  /// true ise animasyon tamamlandığında oy değil pas geçme işlemi yapılır.
+  bool _pendingSkip = false;
+
+  // --- Eksen kilitleme: ilk 15px hareketten sonra yatay/dikey kilitlenir ---
+  /// null = henüz kilitlenmedi, kilitlendikten sonra jest boyunca sabit kalır.
+  Axis? _lockedAxis;
+  /// Jestin başından itibaren biriken toplam sürükleme (eksen tespiti için).
+  Offset _totalDrag = Offset.zero;
+
   /// Geri al (undo) istegi devam ederken true olur. Bu bayrak olmadan,
   /// undo'nun ag istegi beklerken kullanici mevcut (henuz geri alinmamis)
   /// karti kaydirabilir; undo tamamlandiginda `_index` zaten ilerlemis olur
@@ -289,9 +319,9 @@ class _SwipeDeckState extends ConsumerState<_SwipeDeck> with SingleTickerProvide
   /// yaris durumunu (race condition) engelliyoruz.
   bool _isUndoing = false;
 
-  /// Bu oturumda oylanan tum kartlarin gecmisi (yigin/stack). Geri Al
-  /// butonuna basildiginda en sondan geriye, istenildigi kadar (tum destenin
-  /// basina kadar) geri donulebilmesi icin tek bir kayit yerine liste tutulur.
+  /// Bu oturumda oylanan veya pas geçilen tum kartlarin gecmisi (yigin/stack).
+  /// Geri Al butonuna basildiginda en sondan geriye, istenildigi kadar
+  /// (tum destenin basina kadar) geri donulebilmesi icin liste tutulur.
   final List<_VoteHistoryEntry> _voteHistory = [];
 
   @override
@@ -300,14 +330,42 @@ class _SwipeDeckState extends ConsumerState<_SwipeDeck> with SingleTickerProvide
     super.dispose();
   }
 
+  static const double _kVoteThresholdDx = 120.0;
+  static const double _kSkipThresholdDy = -100.0;
+  static const double _kAxisLockDistance = 15.0;
+
   void _onPanUpdate(DragUpdateDetails details) {
-    setState(() => _dragOffset += details.delta);
+    if (_isAnimatingPosition || _isUndoing) return;
+
+    _totalDrag += details.delta;
+
+    // İlk 15px hareketten sonra baskın ekseni kilitle
+    if (_lockedAxis == null && _totalDrag.distance > _kAxisLockDistance) {
+      _lockedAxis = _totalDrag.dx.abs() > _totalDrag.dy.abs()
+          ? Axis.horizontal
+          : Axis.vertical;
+    }
+
+    // Kilitli eksene göre sadece o bileşeni uygula
+    final delta = switch (_lockedAxis) {
+      Axis.horizontal => Offset(details.delta.dx, 0),
+      Axis.vertical   => Offset(0, details.delta.dy),
+      null            => details.delta,
+    };
+
+    setState(() => _dragOffset += delta);
   }
 
   void _onPanEnd(DragEndDetails details) {
-    const threshold = 120.0;
-    if (_dragOffset.dx.abs() > threshold) {
+    final axis = _lockedAxis;
+    // Bir sonraki jest için sıfırla
+    _lockedAxis = null;
+    _totalDrag = Offset.zero;
+
+    if (axis == Axis.horizontal && _dragOffset.dx.abs() > _kVoteThresholdDx) {
       _flingAway(toRight: _dragOffset.dx > 0);
+    } else if (axis == Axis.vertical && _dragOffset.dy < _kSkipThresholdDy) {
+      _flingUpAndSkip();
     } else {
       _snapBack();
     }
@@ -328,6 +386,20 @@ class _SwipeDeckState extends ConsumerState<_SwipeDeck> with SingleTickerProvide
     _isFlingingAway = true;
     _isAnimatingPosition = true;
     _pendingIsRight = toRight;
+    _flyAnimation = Tween<Offset>(begin: _dragOffset, end: end)
+        .animate(CurvedAnimation(parent: _controller, curve: Curves.easeIn));
+    _controller.forward(from: 0);
+  }
+
+  /// Kartı ekranın üstüne fırlatır; animasyon bitince [_completeSkip] tetiklenir.
+  void _flingUpAndSkip() {
+    if (_index >= _polls.length || _isAnimatingPosition || _isUndoing) return;
+    final screenHeight = MediaQuery.of(context).size.height;
+    // Kartı yukarı ve hafifçe yatay konumuna (küçük dx drift) fırlat
+    final end = Offset(_dragOffset.dx * 0.3, -screenHeight * 1.3);
+    _isFlingingAway = true;
+    _isAnimatingPosition = true;
+    _pendingSkip = true;
     _flyAnimation = Tween<Offset>(begin: _dragOffset, end: end)
         .animate(CurvedAnimation(parent: _controller, curve: Curves.easeIn));
     _controller.forward(from: 0);
@@ -385,6 +457,28 @@ class _SwipeDeckState extends ConsumerState<_SwipeDeck> with SingleTickerProvide
     }
   }
 
+  /// Pas geçme animasyonu tamamlandığında çağrılır.
+  /// Kartı desteden çıkarır, stack'e ekler ve backend'e fire-and-forget yazar.
+  void _completeSkip() {
+    final poll = _polls[_index];
+
+    setState(() {
+      _index++;
+      _dragOffset = Offset.zero;
+      _isFlingingAway = false;
+      _isAnimatingPosition = false;
+      // Geri al butonu hemen aktif olsun; backend yazımı asenkron
+      _voteHistory.add(_VoteHistoryEntry(
+        poll: poll,
+        wasRight: false,
+        wasSkipped: true,
+      ));
+    });
+
+    // Fire-and-forget: UI bloklanmaz, hata tolere edilir
+    unawaited(widget.onSkip(poll.id));
+  }
+
   Future<void> _handleUndo() async {
     // Kart hala hareket ederken (kaydiriliyor/geri geliyor) yeni bir geri al
     // isteminin animasyonu bozmasini onlemek icin bekletiyoruz.
@@ -399,11 +493,22 @@ class _SwipeDeckState extends ConsumerState<_SwipeDeck> with SingleTickerProvide
     setState(() => _isUndoing = true);
 
     try {
-      await widget.onUndo(entry.poll.id);
+      if (entry.wasSkipped) {
+        // Skip geri alınıyor: backend'den kaydı sil
+        await ref.read(skipRepositoryProvider).cancelSkip(entry.poll.id);
+      } else {
+        // Oy geri alınıyor: mevcut logic değişmez
+        await widget.onUndo(entry.poll.id);
+      }
       if (!mounted) return;
 
       final screenWidth = MediaQuery.of(context).size.width;
-      final startOffset = Offset(entry.wasRight ? screenWidth * 1.5 : -screenWidth * 1.5, 0);
+      final screenHeight = MediaQuery.of(context).size.height;
+
+      // Skip: kart yukarıdan aşağı iner. Oy: kart yandan gelir.
+      final startOffset = entry.wasSkipped
+          ? Offset(0, -screenHeight * 1.3)
+          : Offset(entry.wasRight ? screenWidth * 1.5 : -screenWidth * 1.5, 0);
 
       setState(() {
         _index--;
@@ -412,7 +517,7 @@ class _SwipeDeckState extends ConsumerState<_SwipeDeck> with SingleTickerProvide
         _isUndoing = false;
       });
 
-      // Kart, kaydirildigi yonden geri kayarak merkeze donsun.
+      // Kart, gittiği yönden geri kayarak merkeze dönsün.
       _isFlingingAway = false;
       _isAnimatingPosition = true;
       _flyAnimation = Tween<Offset>(begin: startOffset, end: Offset.zero)
@@ -885,7 +990,10 @@ class _SwipeDeckState extends ConsumerState<_SwipeDeck> with SingleTickerProvide
                 color: AppTheme.actionUndo,
                 size: 48,
                 iconSize: 24,
-                onTap: _voteHistory.isNotEmpty && !_isUndoing ? _handleUndo : null,
+                // Animasyon süresince de devre dışı (race condition önlemi)
+                onTap: _voteHistory.isNotEmpty && !_isUndoing && !_isAnimatingPosition
+                    ? _handleUndo
+                    : null,
               ),
               const SizedBox(width: 16),
               isAb
@@ -1094,6 +1202,19 @@ class _PollCard extends ConsumerWidget {
     );
   }
 
+  /// ITU-R BT.601 luma katsayılarına dayalı grayscale renk matrisi.
+  /// [amount] 0.0 = tam renkli, 1.0 = tam gri.
+  static List<double> _grayscaleMatrix(double amount) {
+    final v = 1 - amount;
+    const r = 0.2126, g = 0.7152, b = 0.0722;
+    return [
+      v + (1 - v) * r, (1 - v) * g,       (1 - v) * b,       0, 0,
+      (1 - v) * r,     v + (1 - v) * g,   (1 - v) * b,       0, 0,
+      (1 - v) * r,     (1 - v) * g,       v + (1 - v) * b,   0, 0,
+      0,               0,                 0,                  1, 0,
+    ];
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // Zaten oylanmis veya sonuclanmis kartlarda surukleme bir oy yonu
@@ -1102,7 +1223,23 @@ class _PollCard extends ConsumerWidget {
         (poll.isVoted || poll.isConcluded) ? 0.0 : (dragOffset.dx.abs() / 260).clamp(0.0, 0.25);
     final tintColor = dragOffset.dx > 0 ? AppTheme.actionSky : AppTheme.actionCoral;
 
-    return Container(
+    // --- Skip (yukarı kaydırma) görsel efekti ---
+    // Sadece dikey baskın harekette (dy negatif, dy > dx * 1.4) aktif olur.
+    const double kSkipThreshold = 100.0;
+    final isVerticalDominant = dragOffset.dy < -20 &&
+        dragOffset.dy.abs() > dragOffset.dx.abs() * 1.4;
+    final skipT = isVerticalDominant
+        ? (dragOffset.dy.abs() / kSkipThreshold).clamp(0.0, 1.0)
+        : 0.0;
+
+    // Opacity: 1.0 → 0.55 (asla tam kaybolmaz; kart okunabilir kalır)
+    final skipOpacity = lerpDouble(1.0, 0.55, skipT)!;
+    // Grayscale: 0.0 → 0.85 (tam gri değil; renk izi kalır)
+    final skipGrayscale = lerpDouble(0.0, 0.85, skipT)!;
+    // Gri sis: 0.0 → 0.18
+    final skipOverlayAlpha = lerpDouble(0.0, 0.18, skipT)!;
+
+    final cardChild = Container(
       width: width,
       height: height,
       decoration: BoxDecoration(
@@ -1136,10 +1273,71 @@ class _PollCard extends ConsumerWidget {
               ),
             ],
           ),
+          // Yatay oy yönü tinti (kırmızı/mavi) — mevcut
           IgnorePointer(
             child: Container(color: tintColor.withValues(alpha: tintOpacity)),
           ),
+          // Dikey skip gri sisi
+          if (skipOverlayAlpha > 0)
+            IgnorePointer(
+              child: Container(
+                color: Colors.grey.withValues(alpha: skipOverlayAlpha),
+              ),
+            ),
+          // "GEÇ ↑" rozeti
+          if (skipT > 0.08)
+            Positioned(
+              top: 20,
+              left: 0,
+              right: 0,
+              child: IgnorePointer(
+                child: Center(
+                  child: Opacity(
+                    opacity: skipT.clamp(0.0, 1.0),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+                      decoration: BoxDecoration(
+                        color: Colors.black87,
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.keyboard_arrow_up_rounded,
+                            color: Colors.white70,
+                            size: 18,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            'GEÇ',
+                            style: GoogleFonts.inter(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                              letterSpacing: 1.4,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
+      ),
+    );
+
+    // Grayscale efekti ColorFiltered ile uygulanır; skipT == 0 ise
+    // gereksiz yere wrap etmeyiz (performans).
+    if (skipT == 0.0) return cardChild;
+
+    return Opacity(
+      opacity: skipOpacity,
+      child: ColorFiltered(
+        colorFilter: ColorFilter.matrix(_grayscaleMatrix(skipGrayscale)),
+        child: cardChild,
       ),
     );
   }

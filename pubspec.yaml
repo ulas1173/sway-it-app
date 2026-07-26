@@ -54,6 +54,11 @@ dependencies:
   image_cropper: ^12.2.1
   flutter_svg: ^2.3.0
 
+  # Gorsel yukleme oncesi client-side sikiştırma: native Android (libjpeg-turbo
+  # / libwebp) ve iOS (ImageIO) codec'lerini kullanır. Ek yük minimize edilir;
+  # format WebP, kalite %82 ile görsel kayıp olmadan dosya boyutu %60-75 azalır.
+  flutter_image_compress: ^2.4.0
+
   # Ağdan indirilen görselleri diske önbelleğe alır; aynı URL ikinci kez
   # gösterildiğinde ağ isteği atılmaz → Supabase egress kullanımını azaltır.
   cached_network_image: ^3.4.1
