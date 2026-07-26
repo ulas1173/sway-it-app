@@ -92,17 +92,8 @@ class _DiscoverBodyState extends State<_DiscoverBody> {
     super.didChangeDependencies();
     final controller = DefaultTabController.of(context);
     if (controller != _controller) {
-      _controller?.removeListener(_onTabChanged);
-      _controller = controller..addListener(_onTabChanged);
+      _controller = controller;
     }
-  }
-
-  void _onTabChanged() => setState(() {});
-
-  @override
-  void dispose() {
-    _controller?.removeListener(_onTabChanged);
-    super.dispose();
   }
 
   @override
@@ -125,34 +116,106 @@ class _DiscoverBodyState extends State<_DiscoverBody> {
   }
 }
 
-/// Secili olanin arka planinda gradyanli/vurgu renkli, metni beyaz; secili
-/// olmayanlarin ise acik gri kapsullerde durdugu yatay kaydirilabilir
-/// kategori secici - eski alti cizgili TabBar'in modern yerine gecti.
-class _CategoryChipsBar extends StatelessWidget {
+/// Seçili olanın arka planında gradyanlı/vurgu renkli, metni beyaz; seçili
+/// olmayanların ise açık gri kapsüllerde durduğu yatay kaydırılabilir
+/// kategori seçici. Kaydırma esnasında gecikme ve titreme (glitch) yapmaz;
+/// aktif sekmeyi otomatik ekran ortasına kaydırır.
+class _CategoryChipsBar extends StatefulWidget {
   const _CategoryChipsBar({required this.controller, required this.categories});
 
   final TabController controller;
   final List<AppCategory> categories;
 
   @override
+  State<_CategoryChipsBar> createState() => _CategoryChipsBarState();
+}
+
+class _CategoryChipsBarState extends State<_CategoryChipsBar> {
+  final ScrollController _scrollController = ScrollController();
+  final Map<int, GlobalKey> _keys = {};
+  int _lastSelectedIndex = -1;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.animation?.addListener(_onAnimationTick);
+  }
+
+  @override
+  void didUpdateWidget(_CategoryChipsBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.animation?.removeListener(_onAnimationTick);
+      widget.controller.animation?.addListener(_onAnimationTick);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.animation?.removeListener(_onAnimationTick);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _onAnimationTick() {
+    final animVal = widget.controller.animation?.value ?? widget.controller.index.toDouble();
+    final activeIndex = widget.controller.indexIsChanging
+        ? widget.controller.index
+        : animVal.round();
+
+    if (activeIndex != _lastSelectedIndex) {
+      _lastSelectedIndex = activeIndex;
+      _scrollToIndex(activeIndex);
+    }
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  void _scrollToIndex(int index) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final key = _keys[index];
+      if (key?.currentContext != null && _scrollController.hasClients) {
+        Scrollable.ensureVisible(
+          key!.currentContext!,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOutCubic,
+          alignment: 0.5,
+        );
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final labels = ['Tümü', ...categories.map((c) => c.name)];
+    final labels = ['Tümü', ...widget.categories.map((c) => c.name)];
     final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final animVal = widget.controller.animation?.value ?? widget.controller.index.toDouble();
+    final activeIndex = widget.controller.indexIsChanging
+        ? widget.controller.index
+        : animVal.round();
 
     return SizedBox(
       height: 52,
       child: ListView.separated(
+        controller: _scrollController,
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         itemCount: labels.length,
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
-          final isSelected = controller.index == index;
+          _keys[index] ??= GlobalKey();
+          final isSelected = activeIndex == index;
+
           return GestureDetector(
-            onTap: () => controller.animateTo(index),
+            key: _keys[index],
+            onTap: () {
+              widget.controller.animateTo(index);
+            },
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOut,
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOutCubic,
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
               decoration: BoxDecoration(
                 gradient: isSelected
@@ -165,7 +228,13 @@ class _CategoryChipsBar extends StatelessWidget {
                 color: isSelected ? null : AppTheme.pillBackground(context),
                 borderRadius: BorderRadius.circular(20),
                 boxShadow: isSelected
-                    ? [BoxShadow(color: AppTheme.primaryBrand.withValues(alpha: 0.28), blurRadius: 16, offset: const Offset(0, 6))]
+                    ? [
+                        BoxShadow(
+                          color: AppTheme.primaryBrand.withValues(alpha: 0.28),
+                          blurRadius: 16,
+                          offset: const Offset(0, 6),
+                        ),
+                      ]
                     : null,
               ),
               alignment: Alignment.center,
@@ -174,8 +243,6 @@ class _CategoryChipsBar extends StatelessWidget {
                 style: GoogleFonts.inter(
                   fontSize: 13,
                   fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                  // Seçili olmayan pill'lerde okunabilir kontrast: koyu modda
-                  // %85 beyaz, açık modda slate-700 tonu
                   color: isSelected
                       ? Colors.white
                       : (isDark
