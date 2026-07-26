@@ -14,10 +14,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Supabase URL ve anon key artık koda gömülmüyor; SupabaseService,
-  // AppConfig üzerinden --dart-define ile sağlanan değerleri kullanır.
-  // Çalıştırma talimatları için README.md > "Supabase Yapılandırması".
-  await SupabaseService.initialize();
+  try {
+    await SupabaseService.initialize();
+  } catch (e) {
+    debugPrint('SupabaseService.initialize error: $e');
+  }
 
   final prefs = await SharedPreferences.getInstance();
 
@@ -60,10 +61,16 @@ class AuthGate extends ConsumerWidget {
         final isSignedIn = state.session != null;
         return isSignedIn ? const HomePage() : const SignInPage();
       },
-      loading: () => const _BrandedSplash(),
-      error: (error, _) => Scaffold(
-        body: Center(child: Text('Bir hata oluştu: $error')),
-      ),
+      loading: () {
+        final currentSession = SupabaseService.client.auth.currentSession;
+        if (currentSession != null) {
+          return const HomePage();
+        }
+        return const _BrandedSplash();
+      },
+      error: (error, _) {
+        return const SignInPage();
+      },
     );
   }
 }

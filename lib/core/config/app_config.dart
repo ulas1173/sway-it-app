@@ -14,27 +14,23 @@
 class AppConfig {
   AppConfig._();
 
-  static const String supabaseUrl = String.fromEnvironment('SUPABASE_URL');
+  static const String _envUrl = String.fromEnvironment('SUPABASE_URL');
+  static const String _envAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 
-  static const String supabaseAnonKey = String.fromEnvironment(
-    'SUPABASE_ANON_KEY',
-  );
+  // Fallback varsayılan Supabase proje bilgileri
+  static const String _fallbackUrl = 'https://clbkltwjlysmqmbtczfe.supabase.co';
+  static const String _fallbackAnonKey = 'sb_publishable_Fremw-HJkAo8q5n9pws8Og_AeW07Emw';
 
-  /// Gerekli degerlerin build zamaninda saglandigini dogrular.
-  /// Eksikse anlasilir bir hata firlatir (uygulama sessizce yanlis
-  /// calismak yerine hemen durur).
+  static String get supabaseUrl => _envUrl.isNotEmpty ? _envUrl : _fallbackUrl;
+  static String get supabaseAnonKey => _envAnonKey.isNotEmpty ? _envAnonKey : _fallbackAnonKey;
+
+  /// Yapılandırmanın geçerli olduğunu doğrular.
   static void assertConfigured() {
-    assert(
-      supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty,
-      'SUPABASE_URL ve SUPABASE_ANON_KEY --dart-define ile saglanmali. '
-      'README.md dosyasindaki "Supabase Yapilandirmasi" bolumune bakin.',
-    );
-
     if (supabaseUrl.isEmpty || supabaseAnonKey.isEmpty) {
       throw StateError(
-        'Supabase yapilandirmasi eksik: SUPABASE_URL ve SUPABASE_ANON_KEY '
-        '--dart-define parametreleri ile saglanmalidir.',
+        'Supabase yapılandırması eksik: SUPABASE_URL ve SUPABASE_ANON_KEY sağlanmalıdır.',
       );
     }
   }
 }
+

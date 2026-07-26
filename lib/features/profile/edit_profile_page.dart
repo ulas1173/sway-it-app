@@ -87,29 +87,34 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
     );
     if (file == null || !mounted) return;
 
-    final croppedFile = await ImageCropper().cropImage(
-      sourcePath: file.path,
-      uiSettings: [
-        AndroidUiSettings(
-          toolbarTitle: 'Fotoğrafı Kırp',
-          toolbarColor: AppTheme.primaryBrand,
-          toolbarWidgetColor: Colors.white,
-          initAspectRatio: CropAspectRatioPreset.square,
-          lockAspectRatio: true,
-        ),
-        IOSUiSettings(
-          title: 'Fotoğrafı Kırp',
-          aspectRatioLockEnabled: true,
-          resetAspectRatioEnabled: false,
-        ),
-      ],
-    );
+    CroppedFile? croppedFile;
+    try {
+      croppedFile = await ImageCropper().cropImage(
+        sourcePath: file.path,
+        uiSettings: [
+          AndroidUiSettings(
+            toolbarTitle: 'Fotoğrafı Kırp',
+            toolbarColor: AppTheme.primaryBrand,
+            toolbarWidgetColor: Colors.white,
+            initAspectRatio: CropAspectRatioPreset.square,
+            lockAspectRatio: true,
+          ),
+          IOSUiSettings(
+            title: 'Fotoğrafı Kırp',
+            aspectRatioLockEnabled: true,
+            resetAspectRatioEnabled: false,
+          ),
+        ],
+      );
+    } catch (e) {
+      debugPrint('ImageCropper error: $e');
+    }
 
-    if (croppedFile == null || !mounted) return;
+    final targetFilePath = croppedFile?.path ?? file.path;
 
     setState(() => _isUploadingAvatar = true);
     try {
-      await ref.read(profileRepositoryProvider).updateAvatar(_userId, XFile(croppedFile.path));
+      await ref.read(profileRepositoryProvider).updateAvatar(_userId, XFile(targetFilePath));
       if (!mounted) return;
 
       ref.invalidate(profileProvider(_userId));

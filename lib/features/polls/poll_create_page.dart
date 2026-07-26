@@ -91,31 +91,38 @@ class _PollCreatePageState extends ConsumerState<PollCreatePage> {
     // yapar ve kaliteyi gereksiz yüre düşürür.
     final file = await _picker.pickImage(
       source: source,
-      imageQuality: 100,
+      imageQuality: 85,
       maxWidth: 1920,
       maxHeight: 1920,
     );
     if (file == null) return;
 
-    final croppedFile = await ImageCropper().cropImage(
-      sourcePath: file.path,
-      uiSettings: [
-        AndroidUiSettings(
-          toolbarTitle: 'Fotoğrafı Kırp',
-          toolbarColor: AppTheme.primaryBrand,
-          toolbarWidgetColor: Colors.white,
-          initAspectRatio: CropAspectRatioPreset.original,
-          lockAspectRatio: false,
-        ),
-        IOSUiSettings(
-          title: 'Fotoğrafı Kırp',
-        ),
-      ],
-    );
+    CroppedFile? croppedFile;
+    try {
+      croppedFile = await ImageCropper().cropImage(
+        sourcePath: file.path,
+        uiSettings: [
+          AndroidUiSettings(
+            toolbarTitle: 'Fotoğrafı Kırp',
+            toolbarColor: AppTheme.primaryBrand,
+            toolbarWidgetColor: Colors.white,
+            initAspectRatio: CropAspectRatioPreset.original,
+            lockAspectRatio: false,
+          ),
+          IOSUiSettings(
+            title: 'Fotoğrafı Kırp',
+          ),
+        ],
+      );
+    } catch (e) {
+      debugPrint('ImageCropper error: $e');
+    }
 
     if (croppedFile != null && mounted) {
-      setState(() =>
-          onPicked(XFile(croppedFile.path)));
+      setState(() => onPicked(XFile(croppedFile!.path)));
+    } else if (mounted) {
+      // Kırpma işlemi iptal edilirse veya hata verirse orijinal seçilen görseli kullan
+      setState(() => onPicked(file));
     }
   }
 
