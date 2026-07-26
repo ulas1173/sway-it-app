@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -23,11 +25,23 @@ final homeTabIndexProvider = StateProvider<int>((ref) => 0);
 const profileTabIndex = 3;
 
 /// Uygulamanin ana iskeleti: Kesfet / Sway / Takip / Profil, hepsi ayni
-/// seviyede birer sekme (IndexedStack) - "Takip" ayri bir sayfa gibi degil,
-/// digerleriyle birebir ayni sekilde aninda gecis yapiyor. Ortada sway
-/// olusturmak icin daima gorunen "+" (centerDocked FAB).
-class HomePage extends ConsumerWidget {
+/// seviyede birer sekme (IndexedStack). Ortada sway olusturmak icin daima gorunen "+".
+/// Android geri butonu/jest yonetimi: Sekmeler arasi gecis gecmisi tutar, ilk
+/// sekmede (Kesfet) iki kez geri basildiginda "Cikmak icin tekrar dokunun" uyarisi
+/// vererek uygulamayi kapatir.
+class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
+
+  @override
+  ConsumerState<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends ConsumerState<HomePage> {
+  final List<int> _tabHistory = [0];
+  DateTime? _lastBackPressTime;
+  bool _showExitToast = false;
+  Timer? _toastTimer;
+  bool _isBackNavigating = false;
 
   static const _pages = [
     HomeFeedPage(),
@@ -36,6 +50,65 @@ class HomePage extends ConsumerWidget {
     ProfilePage(),
   ];
 
+  @override
+  void dispose() {
+    _toastTimer?.cancel();
+    super.dispose();
+  }
+
+  void _onTabSelected(int newIndex) {
+    if (_tabHistory.isEmpty || _tabHistory.last != newIndex) {
+      _tabHistory.add(newIndex);
+    }
+  }
+
+  void _triggerExitToast() {
+    _toastTimer?.cancel();
+    setState(() {
+      _showExitToast = true;
+    });
+    _toastTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) {
+        setState(() {
+          _showExitToast = false;
+        });
+      }
+    });
+  }
+
+  void _handleBackPress() {
+    final currentIndex = ref.read(homeTabIndexProvider);
+
+    // 1. Sekmeler arası geçmişte geriye doğru git
+    if (_tabHistory.length > 1) {
+      _isBackNavigating = true;
+      _tabHistory.removeLast();
+      final previousIndex = _tabHistory.last;
+      ref.read(homeTabIndexProvider.notifier).state = previousIndex;
+      _isBackNavigating = false;
+      return;
+    }
+
+    // 2. Geçmiş bitmiş ama hala ilk sekmede (Keşfet - 0) değilsek, Keşfet'e dön
+    if (currentIndex != 0) {
+      _tabHistory.clear();
+      _tabHistory.add(0);
+      ref.read(homeTabIndexProvider.notifier).state = 0;
+      return;
+    }
+
+    // 3. İlk sekmedeyiz (Keşfet - 0): İki kere geri yapılınca uygulamadan çık
+    final now = DateTime.now();
+    if (_lastBackPressTime == null ||
+        now.difference(_lastBackPressTime!) > const Duration(seconds: 2)) {
+      _lastBackPressTime = now;
+      _triggerExitToast();
+    } else {
+      // 2 saniye içinde 2. kez geri basıldı -> Uygulamadan çık
+      SystemNavigator.pop();
+    }
+  }
+
   void _openCreatePoll(BuildContext context) {
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => const PollCreatePage()),
@@ -43,43 +116,121 @@ class HomePage extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final index = ref.watch(homeTabIndexProvider);
 
-    return Scaffold(
-      body: IndexedStack(index: index, children: _pages),
-      // Not: golge (boxShadow) DecoratedBox'a degil, sadece gradyanli daireye
-      // ozel bir SizedBox icine konuyor ki alt navigasyon cubugunun centigine
-      // tasip "Sway" sekmesiyle birlesen bulanik/pembe bir parlama olusmasin.
-      floatingActionButton: SizedBox(
-        width: 60,
-        height: 60,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            // Prototipteki mercan -> mor gecisli, hafif/premium "+" butonu.
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [AppTheme.primaryBrand, Color(0xFF8B5CF6)],
+    // Sekme değişimlerini dinle ve geçmişe ekle
+    ref.listen<int>(homeTabIndexProvider, (previous, next) {
+      if (!_isBackNavigating && previous != next) {
+        _onTabSelected(next);
+      }
+    });
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        _handleBackPress();
+      },
+      child: Stack(
+        children: [
+          Scaffold(
+            body: IndexedStack(index: index, children: _pages),
+            floatingActionButton: SizedBox(
+              width: 60,
+              height: 60,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [AppTheme.primaryBrand, Color(0xFF8B5CF6)],
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppTheme.primaryBrand.withValues(alpha: 0.32),
+                      blurRadius: 25,
+                      spreadRadius: 0,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
+                ),
+                child: Material(
+                  color: Colors.transparent,
+                  shape: const CircleBorder(),
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () => _openCreatePoll(context),
+                    child: const Icon(Icons.add, size: 28, color: Colors.white),
+                  ),
+                ),
+              ),
             ),
-            boxShadow: [
-              BoxShadow(color: AppTheme.primaryBrand.withValues(alpha: 0.32), blurRadius: 25, spreadRadius: 0, offset: const Offset(0, 8)),
-            ],
+            floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
+            bottomNavigationBar: const _BottomNavArea(),
           ),
-          child: Material(
-            color: Colors.transparent,
-            shape: const CircleBorder(),
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: () => _openCreatePoll(context),
-              child: const Icon(Icons.add, size: 28, color: Colors.white),
+
+          // Instagram tarzı yüzen "Çıkmak için tekrar dokunun" tost bildirimi
+          _ExitToastPill(visible: _showExitToast),
+        ],
+      ),
+    );
+  }
+}
+
+/// Çıkış bildirimi için yüzen siyah kapsül (Toast)
+class _ExitToastPill extends StatelessWidget {
+  const _ExitToastPill({required this.visible});
+
+  final bool visible;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return AnimatedPositioned(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      bottom: visible ? 84 : 40,
+      left: 24,
+      right: 24,
+      child: AnimatedOpacity(
+        duration: const Duration(milliseconds: 220),
+        opacity: visible ? 1.0 : 0.0,
+        child: IgnorePointer(
+          ignoring: !visible,
+          child: Center(
+            child: Material(
+              color: Colors.transparent,
+              type: MaterialType.transparency,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xEE2A2F3D) : const Color(0xEE1E293B),
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Colors.black26,
+                      blurRadius: 14,
+                      offset: Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Text(
+                  'Çıkmak için tekrar dokunun',
+                  style: GoogleFonts.inter(
+                    color: Colors.white,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                    decoration: TextDecoration.none,
+                  ),
+                ),
+              ),
             ),
           ),
         ),
       ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-      bottomNavigationBar: const _BottomNavArea(),
     );
   }
 }
